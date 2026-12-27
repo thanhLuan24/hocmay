@@ -1,6 +1,7 @@
-# Dataset (too large for GitHub)
+# Dataset & large intermediate caches
 dataset/
 dataset.zip
+final/landmarks_cache.npz
 
 # Python cache
 __pycache__/

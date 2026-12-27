@@ -100,7 +100,7 @@ class SignPredictorEngine:
         elif name in self.models:
             self.backend = name
 
-    def predict_from_buffers(self, rgb_224_list, static_lm_list, rgb_weight=0.50):
+    def predict_from_buffers(self, rgb_224_list, static_lm_list, rgb_weight=0.38):
         """
         rgb_224_list: list/array of RGB (224,224,3) frames (>= 8 frames)
         static_lm_list: list/array of (288,) static landmark vectors (>= 8 frames)

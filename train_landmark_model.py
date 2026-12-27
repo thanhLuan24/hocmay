@@ -185,10 +185,10 @@ def evaluate_landmarks(model, loader, device):
     )
     acc = accuracy_score(all_labels, preds)
     return probs_cat, np.array(all_labels), {
-        "acc": acc * 100.0,
-        "f1": f1 * 100.0,
-        "precision": p * 100.0,
-        "recall": r * 100.0,
+        "acc": float(acc * 100.0),
+        "f1": float(f1 * 100.0),
+        "precision": float(p * 100.0),
+        "recall": float(r * 100.0),
     }
 
 
@@ -290,7 +290,12 @@ def main():
             p, r, f1, _ = precision_recall_fscore_support(labels_np, ens_preds, average="macro", zero_division=0)
             acc = accuracy_score(labels_np, ens_preds) * 100.0
             f1 *= 100.0
-            summary[f"hybrid_{mode_name}"] = {"acc": acc, "f1": f1, "precision": p * 100.0, "recall": r * 100.0}
+            summary[f"hybrid_{mode_name}"] = {
+                "acc": float(acc),
+                "f1": float(f1),
+                "precision": float(p * 100.0),
+                "recall": float(r * 100.0),
+            }
             print(f"Hybrid Ensemble ({mode_name:12s}) -> Acc: {acc:.2f}% | Macro F1: {f1:.2f}%")
 
     with open("final/landmark_and_hybrid_metrics.json", "w", encoding="utf-8") as f:
