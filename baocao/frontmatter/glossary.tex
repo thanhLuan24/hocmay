@@ -1,0 +1,29 @@
+% ==============================================================================
+% FRONTMATTER: GLOSSARY.TEX
+% Danh mục thuật ngữ chuyên ngành và giải thích ý nghĩa.
+% Cấu trúc 4 cột: | Thuật ngữ | Tiếng Anh | Viết tắt | Giải thích |
+% ==============================================================================
+
+\chapter*{DANH MỤC THUẬT NGỮ}
+\addcontentsline{toc}{chapter}{DANH MỤC THUẬT NGỮ}
+
+\begin{table}[htbp]
+\centering
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.3cm} c >{\raggedright\arraybackslash}X}
+    \toprule
+    \textbf{Thuật ngữ} & \textbf{Tiếng Anh} & \textbf{Viết tắt} & \textbf{Giải thích} \\
+    \midrule
+    Ngôn ngữ ký hiệu tiếng Việt & Vietnamese Sign Language & VSL & Hệ thống giao tiếp trực quan bằng hình thái bàn tay, chuyển động cánh tay và biểu cảm cơ thể của cộng đồng người khiếm thính tại Việt Nam. \\
+    Mạng tích chập phần dư & Residual Neural Network & ResNet & Kiến trúc CNN sử dụng kết nối tắt (skip connection) giúp huấn luyện mạng sâu mà không bị suy biến đạo hàm. \\
+    Mạng hồi quy hai chiều & Bidirectional LSTM & BiLSTM & Cấu trúc mạng xử lý chuỗi thời gian đồng thời theo cả chiều thuận và chiều nghịch để nắm bắt đầy đủ ngữ cảnh động tác. \\
+    Gộp chú ý theo thời gian & Temporal Attention Pooling & TAP & Cơ chế học trọng số mềm cho từng khung hình nhằm tập trung vào giai đoạn cao trào của cử chỉ thay vì trạng thái nghỉ. \\
+    Điểm mốc khung xương & Skeletal Landmarks & -- & Tập tọa độ không gian 2D/3D của các khớp cơ thể và khớp ngón tay được trích xuất tự động từ ảnh. \\
+    Dịch chuyển miền phân phối & Domain Shift & -- & Hiện tượng phân phối dữ liệu khi triển khai thực tế (góc quay, ánh sáng webcam) khác biệt so với dữ liệu huấn luyện. \\
+    Tăng cường dữ liệu video & Video Data Augmentation & VDA & Phép biến đổi hình học, màu sắc và thời gian áp dụng nhất quán trên toàn bộ các khung hình của cùng một đoạn video. \\
+    Làm trơn nhãn & Label Smoothing & LS & Kỹ thuật điều chuẩn thay thế nhãn cứng one-hot bằng phân phối mềm nhằm hạn chế mô hình dự đoán quá tự tin và quá khớp. \\
+    Học kết hợp đa mô hình & Ensemble Learning & -- & Phương pháp tổng hợp phân phối xác suất từ nhiều mô hình bổ trợ nhau (hình ảnh RGB và khung xương) để nâng cao độ tin cậy. \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+\clearpage

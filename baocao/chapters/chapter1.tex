@@ -1,0 +1,95 @@
+% ==============================================================================
+% CHƯƠNG 1: TỔNG QUAN VỀ ĐỀ TÀI
+% ==============================================================================
+
+\chapter{TỔNG QUAN VỀ ĐỀ TÀI}
+\label{chap:tongquan}
+
+\section{Bối cảnh và tính cấp thiết của đề tài}
+\label{sec:boicanh}
+
+Trong kỷ nguyên chuyển đổi số, Trí tuệ nhân tạo (AI) và Học sâu (Deep Learning) đã tạo ra những bước đột phá to lớn trong lĩnh vực thị giác máy tính, cho phép máy tính không chỉ nhận biết vật thể tĩnh mà còn thấu hiểu hành vi, cử chỉ và hoạt động của con người theo thời gian thực \cite{goodfellow2016deeplearning,he2016deep,vaswani2017attention}. Một trong những bài toán mang giá trị nhân văn và ý nghĩa thực tiễn sâu sắc nhất của thị giác máy tính là nhận diện ngôn ngữ ký hiệu tự động (Automatic Sign Language Recognition -- ASLR) nhằm xóa bỏ rào cản giao tiếp giữa cộng đồng người khiếm thính và xã hội \cite{koller2020sign}.
+
+Tại Việt Nam, ngôn ngữ ký hiệu tiếng Việt (Vietnamese Sign Language -- VSL) là phương tiện giao tiếp tự nhiên và thiết yếu của hàng triệu người khiếm thính và suy giảm thính lực. Tuy nhiên, phần lớn nhân viên tại các cơ sở y tế, trường học, cơ quan hành chính công và cộng đồng chưa được đào tạo để hiểu ngôn ngữ ký hiệu. Điều này gây ra nhiều khó khăn cấp bách trong các tình huống thiết yếu như khám chữa bệnh, khai báo triệu chứng y tế, hỏi đường hay giao tiếp học đường.
+
+Mặc dù các mô hình phân loại video dựa trên mạng tích chập kết hợp mạng hồi quy (CRNN) đạt độ chính xác khá cao trên các tập dữ liệu phòng thí nghiệm, việc triển khai chúng lên camera máy tính cá nhân (webcam) ngoài thực tế thường vấp phải hiện tượng \textit{dịch chuyển miền phân phối} (domain shift) nghiêm trọng. Khi khoảng cách đứng, tỷ lệ khung hình màn hình rộng ($16:9$), phông nền căn phòng, màu sắc trang phục hoặc điều kiện chiếu sáng thay đổi so với dữ liệu huấn luyện, các mô hình thuần điểm ảnh RGB dễ bị suy giảm độ tin cậy và dự đoán lệch về một số nhãn cố định. Xuất phát từ thực tế đó, báo cáo học phần này thực hiện đề tài \textbf{``\reporttitle''}, tập trung giải quyết trọn vẹn bài toán từ khâu làm sạch dữ liệu, nâng cấp kiến trúc học sâu lai ghép cho đến triển khai ứng dụng tương tác trực tiếp qua webcam tại \university.
+
+\section{Lý do chọn đề tài}
+\label{sec:lydo}
+
+Việc lựa chọn đề tài nghiên cứu và xây dựng hệ thống nhận diện ngôn ngữ ký hiệu tiếng Việt dựa trên ba cơ sở khoa học và thực tiễn chính:
+\begin{enumerate}[label=\arabic*)]
+    \item \textbf{Ý nghĩa xã hội và tính ứng dụng thực tế cao:} Xây dựng công cụ hỗ trợ phiên dịch trực tiếp 100 từ và cụm từ ký hiệu tiếng Việt thông dụng (bao gồm giao tiếp hằng ngày, khám chữa bệnh, chỉ dẫn giao thông và cảm xúc) chỉ bằng webcam tiêu chuẩn trên máy tính xách tay mà không đòi hỏi găng tay cảm biến chuyên dụng đắt tiền.
+    \item \textbf{Thách thức học thuật điển hình của học máy hiện đại:} Bài toán kết hợp cả đặc trưng không gian phức tạp (hình thái ngón tay, vị trí bàn tay so với khuôn mặt) lẫn động học chuỗi thời gian (quỹ đạo và vận tốc chuyển động tay), đồng thời đặt ra bài toán khắc phục nhiễu dữ liệu thực tế và hiện tượng quá khớp bối cảnh (background overfitting).
+    \item \textbf{Tính khả thi về dữ liệu và công nghệ:} Sự kết hợp giữa tập dữ liệu video VSL quy mô $5.505$ mẫu (huấn luyện và kiểm thử), các mạng học sâu hiện đại trên PyTorch \cite{paszke2019pytorch} và công cụ trích xuất khung xương thời gian thực MediaPipe \cite{lugaresi2019mediapipe,zhang2020mediapipehands} cho phép thiết kế một hệ thống lai ghép vừa chính xác cao vừa chạy mượt trên GPU phổ thông.
+\end{enumerate}
+
+\section{Mục tiêu nghiên cứu}
+\label{sec:muctieu}
+
+Mục tiêu tổng quát của đề tài là nghiên cứu, huấn luyện và triển khai thành công hệ thống AI nhận diện 100 lớp ngôn ngữ ký hiệu tiếng Việt hoạt động ổn định cả trên tập kiểm định độc lập lẫn trong điều kiện camera thực tế. Các mục tiêu cụ thể bao gồm:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Mục tiêu 1 (Chẩn đoán và chuẩn hóa dữ liệu):} Phân tích đặc trưng tập dữ liệu video VSL, chuẩn hóa bảng mã Unicode tiếng Việt (NFC), tự động phát hiện và loại bỏ các khung hình hỏng đơn sắc cũng như khử nhiễu xung muối tiêu.
+    \item \textbf{Mục tiêu 2 (Cải tiến mô hình học sâu đa phương thức):} Khắc phục hạn chế của kiến trúc CRNN cơ sở bằng cách phát triển hai nhánh mô hình bổ trợ: nhánh hình ảnh \texttt{ImprovedRGBNet} (ResNet-18 kết hợp BiLSTM 2 tầng, cơ chế chú ý thời gian và tăng cường dữ liệu mô phỏng webcam) và nhánh khung xương \texttt{LandmarkBiLSTM} ($573$ đặc trưng hình học -- động học bất biến hoàn toàn với phông nền), đạt điểm Macro F1-score trên $94\%$ trên tập kiểm định phân tầng độc lập.
+    \item \textbf{Mục tiêu 3 (Triển khai ứng dụng webcam thông minh):} Xây dựng ứng dụng thời gian thực tích hợp bộ căn khung tự động theo vai (\texttt{PoseAlignedFramer}), cổng tự động kích hoạt ghi nhận khi người dùng giơ tay thực hiện ký hiệu và giao diện hiển thị tiếng Việt trực quan.
+\end{itemize}
+
+\section{Đối tượng và phạm vi nghiên cứu}
+\label{sec:phamvi}
+
+\subsection{Đối tượng nghiên cứu}
+Đối tượng nghiên cứu trọng tâm của đề tài bao gồm:
+\begin{itemize}[leftmargin=1.5cm]
+    \item Dữ liệu chuỗi video ngôn ngữ ký hiệu tiếng Việt gồm 100 lớp từ vựng (được phân nhóm ngữ nghĩa chi tiết trong \cref{tab:vsl_categories}) và các dạng nhiễu thực tế xuất hiện trong luồng thu nhận hình ảnh.
+    \item Các kiến trúc mạng nơ-ron học sâu cho dữ liệu chuỗi không gian -- thời gian: mạng tích chập phần dư ResNet-18, mạng hồi quy hai chiều BiLSTM, cơ chế gộp chú ý thời gian (Temporal Attention Pooling) và kỹ thuật học kết hợp (Ensemble Learning).
+    \item Phương pháp trích xuất và chuẩn hóa bất biến tỷ lệ đối với tọa độ khung xương thân trên và bàn tay 3D dựa trên MediaPipe Pose và MediaPipe Hands.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Phân nhóm ngữ nghĩa 100 lớp từ vựng ngôn ngữ ký hiệu tiếng Việt trong tập dữ liệu}
+\label{tab:vsl_categories}
+\begin{tabularx}{\textwidth}{l c X}
+    \toprule
+    \textbf{Nhóm chủ đề} & \textbf{Số lớp} & \textbf{Các nhãn từ vựng tiêu biểu trong tập dữ liệu} \\
+    \midrule
+    Giao tiếp xã hội \& Đại từ & 22 & \textit{Chào, Cảm ơn, Xin lỗi, Xin phép, Đồng ý, Mời vào, Chấp nhận, Tôi, Chúng ta, Họ, Bạn thân, Giúp, Ủng hộ} \\
+    Y tế \& Chăm sóc sức khỏe & 18 & \textit{Bệnh nhân, Bệnh viện, Bộ y tế, Cách ly, Khu cách ly, Khai báo, Khẩu trang, Virus, Lây bệnh, Sốt, Ho, Nôn ói, Phục hồi, Xuất viện, Cứu} \\
+    Hành động \& Sinh hoạt & 24 & \textit{Ăn, Uống, Nghe, Nhìn, Nói, Đi, Chạy, Nghỉ ngơi, Tập luyện, Thức dậy, Mua, Cho, Biếu tặng, San sẻ, Sử dụng, Áp dụng, Dạy dỗ} \\
+    Cảm xúc \& Trạng thái & 16 & \textit{An ủi, Ăn mừng, Băn khoăn, Lo lắng, Khóc, Thích, Thương, Ghét, Hâm mộ, Xúc động, Hy sinh, Nhớ, Nhầm, Biết, Đẹp, Dễ, Nặng} \\
+    Thời gian, Địa điểm \& Khác & 20 & \textit{Hôm nay, Ban ngày, Ban đêm, Trưa, Chiều, Tối, Nhà, Trường học, Học sinh, Ô tô, Xe máy, Xe đạp, Rẽ trái, Rẽ phải, Phía sau, Xa, Đâu} \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+Như minh họa trong \cref{fig:vsl_samples}, mỗi video ký hiệu bao gồm ba pha vận động đặc trưng: pha chuẩn bị (hai tay đặt ở vị trí nghỉ ngang bụng), pha cao trào (tay di chuyển lên vùng ngực/mặt và tạo hình ngón tay) và pha kết thúc (hạ tay về vị trí nghỉ). Đáng chú ý, qua khảo sát thực nghiệm tập dữ liệu gốc, nghiên cứu phát hiện khoảng $8{,}3\%$ video chứa các khung hình hỏng đơn sắc (trắng hoặc đỏ toàn khung) và một bộ phận video kiểm thử xuất hiện nhiễu xung muối tiêu mật độ cao.
+
+\insertfigure[width=0.95\linewidth]{figures/chapter1/vsl_samples.png}{Chuỗi khung hình mẫu của các ký hiệu \textit{Chào}, \textit{Cảm ơn}, \textit{Ăn} và minh họa kết quả lọc khung hình hỏng, khử nhiễu muối tiêu tự động}{fig:vsl_samples}
+
+\subsection{Phạm vi nghiên cứu}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Phạm vi từ vựng:} Nhận diện ký hiệu rời rạc (Isolated Sign Language Recognition) trên bộ 100 từ/cụm từ tiếng Việt tiêu chuẩn, với thời lượng trung bình mỗi cử chỉ từ $1{,}4$ đến $4{,}0$ giây (trung vị $2{,}41$ giây).
+    \item \textbf{Phạm vi triển khai:} Ứng dụng chạy thời gian thực trên máy tính cá nhân sử dụng hệ điều hành Windows 11 với webcam tích hợp (độ phân giải $1280 \times 720$, khung hình $16:9$), hỗ trợ tăng tốc phần cứng CUDA GPU lẫn chế độ chạy trên CPU, đồng thời cung cấp notebook tương thích Google Colab và Kaggle.
+\end{itemize}
+
+\section{Phương pháp tiếp cận}
+\label{sec:phuongphap}
+
+Đề tài áp dụng phương pháp nghiên cứu thực nghiệm định lượng chặt chẽ theo chu trình khép kín:
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Phân tích chẩn đoán lỗi (Diagnostic Analysis):} Kiểm tra hành vi của mô hình cơ sở dưới các phép biến đổi lật ngang, phóng đại cục bộ, thay đổi độ sáng và cắt khung hình để xác định chính xác nguyên nhân gây sai lệch trên webcam.
+    \item \textbf{Thiết kế phân tầng độc lập (Stratified Evaluation):} Thiết lập tập kiểm định phân tầng cố định 15\% trên toàn bộ 100 lớp ($584$ video chưa từng xuất hiện trong tập huấn luyện) cùng tập kiểm thử biến đổi miền webcam để đo lường khách quan mọi cải tiến.
+    \item \textbf{Hợp nhất đa phương thức (Multimodal Fusion):} Kết hợp thông tin diện mạo không gian đã căn chỉnh tư thế (RGB Stream) với thông tin cấu trúc hình học khung xương bất biến nền (Landmark Stream).
+\end{enumerate}
+
+\section{Cấu trúc của báo cáo}
+\label{sec:cautruc}
+
+Ngoài phần mở đầu, tài liệu tham khảo và phụ lục, nội dung chính của báo cáo được tổ chức thành 5 chương:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{\cref{chap:tongquan} -- Tổng quan về đề tài:} Trình bày bối cảnh thực tiễn, lý do chọn đề tài, mục tiêu, đối tượng, phạm vi nghiên cứu và đặc điểm tập dữ liệu VSL 100 lớp.
+    \item \textbf{\cref{chap:cossolythuyet} -- Cơ sở lý thuyết và công nghệ:} Hệ thống hóa nền tảng toán học của mạng tích chập phần dư ResNet, mạng BiLSTM hai chiều, cơ chế gộp chú ý thời gian, phương pháp mã hóa khung xương MediaPipe, hàm mất mát làm trơn nhãn và thuật toán tối ưu AdamW.
+    \item \textbf{\cref{chap:thietke} -- Phân tích và thiết kế ứng dụng AI:} Trình bày kiến trúc hệ thống Hybrid AI hai nhánh, thuật toán căn khung tự động \texttt{PoseAlignedFramer}, cấu trúc véc-tơ đặc trưng 573 chiều và cơ chế tự động bắt nhịp cử chỉ trên giao diện.
+    \item \textbf{\cref{chap:trienkhai} -- Triển khai và thực nghiệm:} Mô tả môi trường huấn luyện trên GPU RTX 4050, kỹ thuật tăng tốc bộ nhớ đệm tuần tự, phân tích đồ thị hội tụ và bảng đối sánh hiệu năng trên các kịch bản chuẩn lẫn kịch bản áp lực webcam $16:9$.
+    \item \textbf{\cref{chap:ketluan} -- Đánh giá và kết luận:} Tổng kết các đóng góp đạt được, phân tích ưu nhược điểm và đề xuất hướng phát triển ứng dụng Web đa nền tảng trong tương lai.
+\end{itemize}

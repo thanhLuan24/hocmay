@@ -1,0 +1,78 @@
+% ==============================================================================
+% PHỤ LỤC C: KẾT QUẢ THỰC NGHIỆM VÀ SIÊU THAM SỐ
+% ==============================================================================
+
+\chapter{KẾT QUẢ THỰC NGHIỆM VÀ SIÊU THAM SỐ}
+\label{app:hyperparams}
+
+\section{Bảng cấu hình siêu tham số huấn luyện}
+
+Nhằm đảm bảo khả năng tái lập chính xác (reproducibility) với hạt giống ngẫu nhiên cố định \texttt{seed = 42}, toàn bộ cấu hình siêu tham số huấn luyện của nhánh hình ảnh \texttt{ImprovedRGBNet} và nhánh khung xương \texttt{LandmarkBiLSTM} được công bố chi tiết lần lượt tại \cref{tab:hyperparams_rgb} và \cref{tab:hyperparams_lm}.
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng thiết lập siêu tham số huấn luyện nhánh hình ảnh \texttt{ImprovedRGBNet}}
+\label{tab:hyperparams_rgb}
+\begin{tabularx}{\textwidth}{l l X}
+    \toprule
+    \textbf{Siêu tham số} & \textbf{Giá trị thiết lập} & \textbf{Vai trò kỹ thuật trong huấn luyện} \\
+    \midrule
+    Mạng xương sống (Backbone) & ResNet-18 (ImageNet1K\_V1) & Khởi tạo bộ lọc không gian từ tri thức chuyển giao \\
+    Cấu trúc mạng chuỗi & BiLSTM 2 tầng ($256 \times 2$) & Nắm bắt ngữ cảnh hai chiều với Recurrent Dropout $0{,}30$ \\
+    Thuật toán tối ưu & AdamW ($\lambda = 10^{-3}$) & Suy giảm trọng số tách rời chống quá khớp \\
+    Tốc độ học phân tầng & CNN: $2 \times 10^{-4}$; Head: $5 \times 10^{-4}$ & Tinh chỉnh nhẹ backbone, hội tụ nhanh tầng chú ý \\
+    Lịch trình tốc độ học & CosineAnnealingLR ($\eta_{\min} = 10^{-5}$) & Giảm mượt tốc độ học về cuối quá trình huấn luyện \\
+    Hàm mất mát & CrossEntropy (Label Smoothing $0{,}10$) & Điều chuẩn phân phối xác suất đầu ra trên 100 lớp \\
+    Kích thước bó hiệu dụng & $32$ ($16 \times 2$ tích lũy gradient) & Vừa khít dung lượng $6\text{ GB}$ VRAM với chế độ AMP FP16 \\
+    Số lượng khung \& Độ phân giải & $T_{\text{RGB}} = 16$, $224 \times 224 \times 3$ & Cắt gộp và chuẩn hóa theo thống kê ImageNet \\
+    Giới hạn chuẩn đạo hàm & Gradient Clipping $= 2{,}0$ & Ngăn chặn bùng nổ đạo hàm qua các bước hồi quy LSTM \\
+    Tổng số Epochs huấn luyện & $26$ (Đạt đỉnh tại Epoch $24$) & Thời gian huấn luyện $\approx 265$ giây/epoch trên RTX 4050 \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng thiết lập siêu tham số huấn luyện nhánh khung xương \texttt{LandmarkBiLSTM}}
+\label{tab:hyperparams_lm}
+\begin{tabularx}{\textwidth}{l l X}
+    \toprule
+    \textbf{Siêu tham số} & \textbf{Giá trị thiết lập} & \textbf{Vai trò kỹ thuật trong huấn luyện} \\
+    \midrule
+    Số chiều đặc trưng đầu vào & $T_{\text{LM}} = 24$, $D = 573$ & Gồm 288 chiều hình học chuẩn hóa và 285 chiều vận tốc \\
+    Khối lọc thời gian cục bộ & Residual 1D-Conv ($k = 3$, $256$ kênh) & Làm trơn rung động tọa độ khớp giữa các khung liên tiếp \\
+    Cấu trúc mạng chuỗi & BiLSTM 2 tầng ($256 \times 2$) & Kết hợp Temporal Attention \& Max Pooling ($1024$ chiều) \\
+    Thuật toán tối ưu \& Tốc độ học & AdamW, $\mathrm{lr} = 8 \times 10^{-4}$, $\lambda = 10^{-3}$ & Hội tụ nhanh trên không gian đặc trưng tọa độ gọn nhẹ \\
+    Hàm mất mát & CrossEntropy (Label Smoothing $0{,}08$) & Tăng khả năng phân biệt tinh vi các cử chỉ gần nhau \\
+    Tăng cường quỹ đạo khớp & Tỷ lệ $0{,}86 - 1{,}15$, nhiễu $\sigma \le 0{,}028$ & Kèm mô phỏng mất dấu bàn tay ngẫu nhiên ($p = 0{,}30$) \\
+    Kích thước bó \& Số Epochs & Batch $= 64$, $65$ Epochs & Hoàn tất toàn bộ 65 epochs trong $< 1$ phút trên GPU \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Nhật ký hội tụ chi tiết theo các mốc Epoch}
+
+\cref{tab:epoch_history} ghi nhận số liệu thực tế trích xuất từ tệp nhật ký \path{final/improved_rgb_metrics.json} qua các mốc epoch tiêu biểu trong suốt quá trình huấn luyện nhánh \texttt{ImprovedRGBNet}, minh chứng sự cải thiện nhất quán và ổn định trên toàn bộ các chỉ số đánh giá.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Nhật ký diễn biến các chỉ số đánh giá của \texttt{ImprovedRGBNet} trên tập kiểm định độc lập ($584$ video)}
+\label{tab:epoch_history}
+\begin{tabular}{c c c c c c c}
+    \toprule
+    \textbf{Epoch} & \textbf{Train Loss} & \textbf{Val Loss} & \textbf{Acc (\%)} & \textbf{Prec (\%)} & \textbf{Rec (\%)} & \textbf{Macro F1 (\%)} \\
+    \midrule
+    01 & $4{,}2635$ & $3{,}8285$ & $7{,}36$  & $1{,}14$  & $4{,}84$  & $1{,}52$ \\
+    03 & $2{,}8757$ & $2{,}3527$ & $44{,}18$ & $28{,}79$ & $30{,}83$ & $26{,}67$ \\
+    06 & $1{,}6955$ & $1{,}4344$ & $80{,}99$ & $63{,}77$ & $63{,}41$ & $62{,}13$ \\
+    09 & $1{,}3192$ & $1{,}2422$ & $89{,}04$ & $85{,}43$ & $82{,}61$ & $82{,}61$ \\
+    12 & $1{,}1183$ & $1{,}1288$ & $91{,}95$ & $85{,}71$ & $85{,}71$ & $85{,}06$ \\
+    14 & $1{,}0312$ & $1{,}0469$ & $94{,}86$ & $91{,}60$ & $90{,}75$ & $90{,}63$ \\
+    18 & $0{,}9426$ & $1{,}0299$ & $94{,}52$ & $93{,}94$ & $92{,}52$ & $92{,}58$ \\
+    21 & $0{,}9113$ & $0{,}9885$ & $95{,}55$ & $93{,}41$ & $92{,}49$ & $92{,}40$ \\
+    \textbf{24 (Đỉnh)} & \textbf{0,8892} & \textbf{0,9754} & \textbf{96,23} & \textbf{93,30} & \textbf{93,22} & \textbf{92,87} \\
+    26 & $0{,}8862$ & $0{,}9757$ & $95{,}89$ & $93{,}45$ & $92{,}85$ & $92{,}61$ \\
+    \bottomrule
+\end{tabular}
+\end{table}

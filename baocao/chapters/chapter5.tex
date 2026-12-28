@@ -1,0 +1,49 @@
+% ==============================================================================
+% CHƯƠNG 5: ĐÁNH GIÁ VÀ KẾT LUẬN
+% ==============================================================================
+
+\chapter{ĐÁNH GIÁ VÀ KẾT LUẬN}
+\label{chap:ketluan}
+
+\section{Các kết quả đạt được}
+\label{sec:ketqua_datduoc}
+
+Sau quá trình nghiên cứu lý thuyết, khảo sát chẩn đoán dữ liệu và triển khai thực nghiệm nghiêm túc trong khuôn khổ học phần \textbf{\course}, đề tài \textbf{``\reporttitle''} đã hoàn thành toàn diện các mục tiêu khoa học và kỹ thuật đề ra:
+\begin{enumerate}[label=\arabic*)]
+    \item \textbf{Về mặt chẩn đoán và chuẩn hóa dữ liệu:} Đã phát hiện và xử lý triệt để các nguyên nhân ẩn gây suy giảm chất lượng nhận diện, bao gồm chuẩn hóa bảng mã Unicode tiếng Việt (NFC), thiết lập tập kiểm định phân tầng 100 lớp chống rò rỉ dữ liệu đa nền tảng, tự động loại bỏ các khung hình hỏng đơn sắc ($\approx 8{,}3\%$ video) và khử nhiễu xung muối tiêu bằng bộ lọc trung vị có điều kiện.
+    \item \textbf{Về mặt cải tiến kiến trúc mô hình học sâu:} Đã thiết kế và huấn luyện thành công hệ thống \textbf{Hybrid Ensemble} kết hợp nhánh hình ảnh \texttt{ImprovedRGBNet} (ResNet-18 + BiLSTM 2 tầng + Temporal Attention \& Max Pooling) với nhánh khung xương bất biến nền \texttt{LandmarkBiLSTM} (573 đặc trưng hình học -- động học trên 24 khung hình). Hệ thống nâng điểm Macro F1-score từ mức $82{,}69\%$ của mô hình cơ sở lên \textbf{94,79\%} (độ chính xác \textbf{96,92\%}) trên tập kiểm định chuẩn và duy trì \textbf{96,58\%} độ chính xác dưới biến đổi miền webcam.
+    \item \textbf{Về mặt giải pháp thị giác thời gian thực:} Đã đề xuất thuật toán căn khung cơ thể tự động \texttt{PoseAlignedFramer} kết hợp làm mượt EMA giúp khôi phục tỷ lệ nhận diện từ $15{,}0\%$ lên $95{,}0\%$ trong điều kiện người đứng xa thiếu sáng trên khung webcam $16:9$, đồng thời xây dựng cổng tự động bắt nhịp cử chỉ (\texttt{Auto-Gesture Gate}) loại bỏ hoàn toàn lỗi đoán sai khi người dùng ở tư thế nghỉ.
+    \item \textbf{Về mặt đóng gói ứng dụng và tái lập nghiên cứu:} Đã hoàn thiện ứng dụng \texttt{webcam\_demo.py} chạy ổn định trên GPU cục bộ với độ trễ dự đoán chỉ $18{,}2\text{ ms}$, kèm theo bộ mã nguồn huấn luyện tối ưu bộ nhớ đệm và notebook tương thích Google Colab/Kaggle được công bố đầy đủ trên kho lưu trữ GitHub.
+\end{enumerate}
+
+\section{Đánh giá ưu điểm và hạn chế}
+\label{sec:uunhuocdiem}
+
+\subsection{Ưu điểm nổi bật của hệ thống}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Khả năng kháng nhiễu ngoại cảnh vượt trội:} Nhờ nhánh \texttt{LandmarkBiLSTM} chuẩn hóa tọa độ theo trục sinh trắc học vai -- mũi và kích thước bàn tay cục bộ, kết quả nhận diện không bị ảnh hưởng bởi màu sắc tường, phông nền lộn xộn hay trang phục của người thực hiện.
+    \item \textbf{Trải nghiệm giao tiếp tự nhiên:} Chế độ tự động ghi nhận khi giơ tay kèm bộ đệm Pre-roll 4 khung hình và chế độ đếm ngược 2 giây giải phóng người dùng khỏi thao tác vừa bấm bàn phím vừa vội vã thu tay làm ký hiệu.
+    \item \textbf{Kiến trúc linh hoạt, chi phí tài nguyên thấp:} Nhánh \texttt{LandmarkBiLSTM} chỉ chiếm $13{,}73\text{ MB}$ dung lượng lưu trữ và suy luận trong $2{,}1\text{ ms}$, cho phép chạy độc lập mượt mà ngay cả trên các máy tính không có card đồ họa rời.
+\end{itemize}
+
+\subsection{Hạn chế còn tồn tại}
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Giới hạn ở nhận diện ký hiệu rời rạc (Isolated SLR):} Hệ thống hiện tại phân loại từng từ hoặc cụm từ độc lập được phân tách bởi nhịp hạ tay nghỉ, chưa giải quyết bài toán phân đoạn và dịch chuỗi câu ký hiệu liên tục không ngắt nhịp (Continuous Sign Language Translation).
+    \item \textbf{Chưa khai thác đặc trưng biểu cảm khuôn mặt chi tiết:} Một số cặp ký hiệu cảm xúc gần nhau về chuyển động tay (như \textit{Lo lắng}, \textit{Băn khoăn}, \textit{Thương}) trong ngôn ngữ ký hiệu thực tế còn sử dụng biểu cảm chân mày và khẩu hình miệng, trong khi hệ thống hiện mới trích xuất 5 mốc neo cơ bản trên vùng mặt.
+    \item \textbf{Phụ thuộc góc nhìn trực diện:} Khi người dùng xoay nghiêng người quá $45^\circ$ so với trục quang học camera, một bàn tay có thể bị che khuất hoàn toàn phía sau thân người làm giảm độ tin cậy định vị khớp ngón tay của MediaPipe.
+\end{itemize}
+
+\section{Hướng phát triển trong tương lai}
+\label{sec:huongphattrien}
+
+Từ nền tảng kiến trúc Hybrid AI đã xây dựng, đề tài có tiềm năng mở rộng mạnh mẽ theo ba định hướng ứng dụng thực tiễn:
+\begin{enumerate}[label=\alph*)]
+    \item \textbf{Triển khai nền tảng Web phiên dịch và học ngôn ngữ ký hiệu đa nền tảng:} Xuất mô hình \texttt{LandmarkBiLSTM} sang định dạng \texttt{ONNX} để chạy trực tiếp trên trình duyệt thông qua \texttt{ONNX Runtime Web} kết hợp \texttt{@mediapipe/tasks-vision} (WebAssembly), hoặc kết nối qua giao thức WebSocket tới máy chủ \texttt{FastAPI}. Hệ thống Web có thể tích hợp thêm \texttt{Web Speech API} để đọc thành tiếng câu tiếng Việt vừa ghép được, cũng như xây dựng chế độ chấm điểm luyện tập tương tác đối chiếu với video mẫu.
+    \item \textbf{Mở rộng sang nhận diện ký hiệu liên tục kết hợp Mô hình ngôn ngữ:} Áp dụng hàm mất mát \textit{Connectionist Temporal Classification} (CTC) hoặc kiến trúc \textit{Spatial-Temporal Graph Convolutional Network} (ST-GCN) / Transformer chuỗi dài, kết hợp mô hình ngôn ngữ tiếng Việt để tự động hiệu chỉnh trật tự ngữ pháp từ chuỗi từ khóa ký hiệu sang câu giao tiếp tự nhiên.
+    \item \textbf{Bổ sung đặc trưng biểu cảm mặt (FaceMesh) và tối ưu hóa thiết bị di động:} Tích hợp một tập con gọn nhẹ các điểm mốc chân mày -- môi từ \texttt{MediaPipe FaceLandmarker}, đồng thời áp dụng kỹ thuật lượng tử hóa trọng số (\texttt{INT8/FP16 Quantization}) để đóng gói thành ứng dụng di động hỗ trợ giao tiếp mọi lúc mọi nơi tại bệnh viện, trường học và quầy dịch vụ công.
+\end{enumerate}
+
+\section{Lời kết}
+\label{sec:loiket}
+
+Quá trình thực hiện đề tài trong học phần \textbf{\course} là cơ hội quý báu giúp sinh viên trải nghiệm trọn vẹn vòng đời phát triển một hệ thống Trí tuệ nhân tạo thực chiến: từ việc phát hiện khoảng cách giữa độ chính xác trên tập dữ liệu tĩnh với môi trường camera đời thực, phân tích bản chất toán học của lỗi dịch chuyển miền, cho đến việc thiết kế giải pháp lai ghép đa phương thức để giải quyết triệt để vấn đề. Những kết quả định lượng và sản phẩm ứng dụng đạt được là tiền đề vững chắc để tiếp tục phát triển các công cụ công nghệ giàu tính nhân văn phục vụ cộng đồng người khiếm thính tại Việt Nam.

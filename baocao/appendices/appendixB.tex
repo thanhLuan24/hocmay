@@ -1,0 +1,76 @@
+% ==============================================================================
+% PHỤ LỤC B: HƯỚNG DẪN CÀI ĐẶT VÀ VẬN HÀNH
+% ==============================================================================
+
+\chapter{HƯỚNG DẪN CÀI ĐẶT VÀ VẬN HÀNH}
+\label{app:installation}
+
+\section{Yêu cầu phần cứng và phần mềm}
+
+Để triển khai và vận hành ổn định ứng dụng nhận diện ngôn ngữ ký hiệu tiếng Việt thời gian thực, thiết bị cần đáp ứng cấu hình tối thiểu sau:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Hệ điều hành:} Windows 10/11 64-bit, Ubuntu 22.04+ hoặc macOS 13+.
+    \item \textbf{Môi trường Python:} Python phiên bản $3.10$ trở lên (đã kiểm chứng tương thích đầy đủ tới Python $3.14$).
+    \item \textbf{Bộ nhớ RAM:} Tối thiểu $8\text{ GB}$ RAM (khuyến nghị $16\text{ GB}$ RAM nếu chạy huấn luyện lại từ bộ nhớ đệm).
+    \item \textbf{Thiết bị ngoại vi \& Tăng tốc phần cứng:} Webcam tích hợp hoặc webcam rời USB độ phân giải từ $640 \times 480$ trở lên; khuyến nghị GPU NVIDIA hỗ trợ CUDA (như dòng GeForce RTX 30/40 series) để đạt độ trễ suy luận dưới $20\text{ ms}$, tuy nhiên hệ thống vẫn tự động chuyển sang chế độ CPU nếu máy không có GPU rời.
+\end{itemize}
+
+\section{Các bước cài đặt môi trường}
+
+\subsection{Bước 1: Sao chép mã nguồn và giải nén dữ liệu}
+Mở cửa sổ dòng lệnh PowerShell hoặc Terminal và thực hiện sao chép kho lưu trữ từ GitHub theo \cref{lst:clone_repo}:
+\begin{lstlisting}[language=bash, caption={Sao chép kho mã nguồn và giải nén tập dữ liệu}, label={lst:clone_repo}]
+git clone https://github.com/thanhLuan24/hocmay.git
+cd hocmay
+
+# Giai nen dataset.zip (neu can huan luyen lai hoac xem video mau)
+Expand-Archive -Path dataset.zip -DestinationPath .
+\end{lstlisting}
+
+\subsection{Bước 2: Cài đặt các gói thư viện phụ thuộc}
+Cài đặt PyTorch hỗ trợ tăng tốc phần cứng CUDA cùng các thư viện thị giác máy tính theo \cref{lst:install_deps}:
+\begin{lstlisting}[language=bash, caption={Cài đặt PyTorch CUDA, MediaPipe và các thư viện xử lý hình ảnh}, label={lst:install_deps}]
+pip install --upgrade pip
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+pip install mediapipe opencv-contrib-python pillow scikit-learn numpy tqdm
+\end{lstlisting}
+
+\section{Hướng dẫn vận hành ứng dụng và huấn luyện lại}
+
+\subsection{Khởi chạy giao diện nhận diện qua Camera hoặc tệp Video}
+Thực thi các câu lệnh trong \cref{lst:run_app} để mở giao diện tương tác trực tiếp qua webcam hoặc kiểm thử ngoại tuyến trên tệp video bất kỳ:
+\begin{lstlisting}[language=bash, caption={Các lệnh vận hành ứng dụng webcam\_demo.py và huấn luyện mô hình}, label={lst:run_app}]
+# 1. Khoi chay giao dien nhan dien thoi gian thuc qua Camera laptop
+python webcam_demo.py
+
+# 2. Chay kiem tra tu dong tren cac video mau hoac 1 tep video cu the
+python webcam_demo.py --self-test
+python webcam_demo.py --video dataset/public_test/223088.mp4
+
+# 3. (Tuy chon) Huan luyen lai hai nhanh mo hinh tu dau tren GPU
+python -u train_improved_rgb.py
+python -u train_landmark_model.py
+\end{lstlisting}
+
+\subsection{Bảng tra cứu phím điều khiển trong cửa sổ Camera}
+Trong quá trình cửa sổ camera đang hoạt động, người dùng có thể sử dụng trực tiếp các phím tắt được tổng hợp tại \cref{tab:shortcuts}.
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng chức năng các phím điều khiển trực tiếp trong ứng dụng \texttt{webcam\_demo.py}}
+\label{tab:shortcuts}
+\begin{tabularx}{\textwidth}{c l X}
+    \toprule
+    \textbf{Phím tắt} & \textbf{Tên chế độ / Tác vụ} & \textbf{Mô tả cơ chế vận hành chi tiết} \\
+    \midrule
+    \texttt{A} & Tự động theo tay & Chế độ mặc định: tự động ghi nhận khi người dùng nâng tay lên vùng ký hiệu và trả kết quả ngay khi hạ tay nghỉ. \\
+    \texttt{SPACE} & Đếm ngược ghi hình & Đếm ngược $2{,}0$ giây để người dùng chuẩn bị tư thế, sau đó thu thập $24$ khung hình ($\approx 2{,}3\text{ s}$) và khóa kết quả. \\
+    \texttt{R} & Nhận diện liên tục & Dự đoán trên cửa sổ trượt thời gian thực kèm bộ lọc làm mượt EMA khi phát hiện có tay đang hoạt động. \\
+    \texttt{1 / 2 / 3 / 4} & Chuyển đổi mô hình & Lần lượt chọn: \texttt{1} = Hybrid Ensemble, \texttt{2} = LandmarkBiLSTM, \texttt{3} = ImprovedRGBNet, \texttt{4} = Baseline CRNN. \\
+    \texttt{M} & Lật gương hiển thị & Bật hoặc tắt chế độ phản chiếu gương trên màn hình xem trước (không làm đảo tay đầu vào mô hình). \\
+    \texttt{F} & Đảo chiều tay thuận & Lật ngang luồng ảnh đưa vào mô hình, hỗ trợ người thuận tay ngược với diễn viên trong video mẫu. \\
+    \texttt{S} & Đồ họa khung xương & Bật hoặc tắt lớp vẽ trực quan các điểm mốc bàn tay và khớp vai MediaPipe trên khung hình. \\
+    \texttt{Q / Esc} & Thoát ứng dụng & Giải phóng thiết bị camera, đóng cửa sổ giao diện và kết thúc tiến trình an toàn. \\
+    \bottomrule
+\end{tabularx}
+\end{table}

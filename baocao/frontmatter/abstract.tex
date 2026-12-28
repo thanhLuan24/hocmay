@@ -1,0 +1,25 @@
+% ==============================================================================
+% FRONTMATTER: ABSTRACT.TEX
+% Tóm tắt báo cáo học phần và từ khóa nghiên cứu (Keywords).
+% ==============================================================================
+
+\chapter*{TÓM TẮT BÁO CÁO}
+\addcontentsline{toc}{chapter}{TÓM TẮT BÁO CÁO}
+
+Báo cáo học phần \textbf{\course} với đề tài \textbf{``\reporttitle''} trình bày quy trình nghiên cứu, chẩn đoán lỗi dịch chuyển miền phân phối (domain shift), thiết kế kiến trúc học sâu lai ghép (Hybrid Deep Learning) và triển khai ứng dụng nhận diện trực tiếp 100 từ/cụm từ ngôn ngữ ký hiệu tiếng Việt (Vietnamese Sign Language -- VSL) qua camera máy tính cá nhân.
+
+Qua quá trình phân tích thực nghiệm trên tập dữ liệu gồm $3.875$ video huấn luyện và $1.630$ video kiểm thử công khai thuộc 100 lớp ký hiệu giao tiếp và y tế thông dụng, nghiên cứu chỉ ra ba hạn chế cốt lõi khiến mô hình cơ sở CRNN (\texttt{ResNet-18 + LSTM} đơn hướng 1 tầng) suy giảm hiệu năng nghiêm trọng khi đưa ra môi trường webcam thực tế: (i) hiện tượng quá khớp vào bố cục khung hình, màu nền và điều kiện chiếu sáng do thiếu tăng cường dữ liệu và chỉ sử dụng trạng thái ẩn ở khung hình cuối cùng; (ii) sự sai lệch tỷ lệ cơ thể giữa khung hình webcam màn hình rộng $16:9$ và dữ liệu huấn luyện ($224 \times 224$ pixel với bề rộng vai trung vị chiếm $34\%$ khung ngang); và (iii) nhiễu khung hình đơn sắc hỏng ($\approx 8{,}3\%$ video) cùng nhiễu xung muối tiêu trong dữ liệu gốc.
+
+Để giải quyết triệt để các thách thức trên, đề tài đề xuất hệ thống nhận diện lai ghép hai nhánh song song kết hợp cơ chế căn khung thông minh:
+\begin{enumerate}[label=\arabic*)]
+    \item \textbf{Tiền xử lý thích ứng và căn khung theo tư thế (\texttt{PoseAlignedFramer}):} Tự động lọc khung hình lỗi, khử nhiễu muối tiêu bằng bộ lọc trung vị có điều kiện, đồng thời sử dụng MediaPipe Pose kết hợp bộ lọc trung bình trượt mũ (EMA) để tự động căn chỉnh vùng thân trên về đúng tỷ lệ không gian của tập huấn luyện.
+    \item \textbf{Nhánh hình ảnh nâng cao (\texttt{ImprovedRGBNet}):} Kết hợp mạng xương sống ResNet-18 với mạng BiLSTM 2 tầng có Recurrent Dropout, cơ chế gộp chú ý theo thời gian (Temporal Attention \& Max Pooling), kỹ thuật làm trơn nhãn (Label Smoothing $\varepsilon = 0{,}10$) và phép tăng cường dữ liệu nhất quán theo chuỗi video mô phỏng biến thiên webcam.
+    \item \textbf{Nhánh khung xương bất biến nền (\texttt{LandmarkBiLSTM}):} Mã hóa $573$ đặc trưng hình học và động học trên mỗi khung hình từ 13 khớp thân trên và $2 \times 21$ khớp bàn tay 3D của MediaPipe (chuẩn hóa theo tâm vai, kích thước lòng bàn tay, véc-tơ tương quan tay--mặt và vận tốc chuyển động), kết hợp khối tích chập thời gian phần dư 1D và BiLSTM 2 tầng.
+\end{enumerate}
+
+Kết quả đánh giá độc lập trên tập kiểm định phân tầng gồm $584$ video (100 lớp) cho thấy kiến trúc \textbf{Hybrid Ensemble} đạt độ chính xác \textbf{96,92\%} và điểm \textbf{Macro F1-score 94,79\%} (vượt xa mức $82{,}69\%$ F1 của mô hình cơ sở), đồng thời duy trì độ chính xác \textbf{96,58\%} ngay cả trên tập kiểm định biến đổi miền webcam và đạt tỷ lệ nhận diện $95\% - 100\%$ trong các bài kiểm thử áp lực khung hình $16:9$ xa/tối và gần/ánh đèn vàng. Mô hình đã được đóng gói thành ứng dụng thời gian thực chạy mượt trên GPU NVIDIA GeForce RTX 4050 với cổng tự động bắt nhịp tay không cần chạm bàn phím.
+
+\vspace{0.8cm}
+\noindent\textbf{Từ khóa:} Ngôn ngữ ký hiệu tiếng Việt, Học sâu, Mạng BiLSTM, Cơ chế chú ý theo thời gian, MediaPipe, Học kết hợp đa mô hình, Thị giác máy tính thời gian thực.
+
+\clearpage

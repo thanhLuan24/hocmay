@@ -1,0 +1,109 @@
+% ==============================================================================
+% PHỤ LỤC A: MÃ NGUỒN CHƯƠNG TRÌNH
+% ==============================================================================
+
+\chapter{MÃ NGUỒN CHƯƠNG TRÌNH}
+\label{app:sourcecode}
+
+\section{Liên kết kho mã nguồn công khai (GitHub Repository)}
+
+Toàn bộ mã nguồn huấn luyện, mô-đun kiến trúc mạng học sâu, tệp trọng số đã huấn luyện, tài nguyên MediaPipe ngoại tuyến và ứng dụng giao tiếp qua webcam của đề tài được lưu trữ công khai tại kho chứa GitHub:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Địa chỉ repository:} \url{https://github.com/thanhLuan24/hocmay}
+    \item \textbf{Nhánh phát triển chính:} \texttt{main}
+    \item \textbf{Ngôn ngữ \& Nền tảng:} Python 3.10+, PyTorch (CUDA), MediaPipe Tasks Vision, OpenCV
+\end{itemize}
+
+\section{Cấu trúc cây thư mục dự án phần mềm}
+
+Tổ chức mô-đun mã nguồn thực tế của dự án được trình bày tại \cref{lst:tree}.
+\begin{lstlisting}[language={}, caption={Cấu trúc cây thư mục thực tế của hệ thống nhận diện ngôn ngữ ký hiệu tiếng Việt}, label={lst:tree}]
+hocmay/
+|-- assets/
+|   |-- hand_landmarker.task        # Goi mo hinh MediaPipe 21 khop ban tay 3D
+|   `-- pose_landmarker_lite.task   # Goi mo hinh MediaPipe 33 khop co the
+|-- dataset/                        # Tap du lieu video VSL 100 lop (giai nen tu zip)
+|   |-- train/                      # 3.875 video chia theo 100 thu muc nhan
+|   |-- public_test/                # 1.630 video kiem thu cong khai
+|   |-- private_test/               # Tap kiem thu rieng
+|   `-- label_mapping.pkl           # Anh xa ten nhan tieng Viet sang chi so 0..99
+|-- final/
+|   |-- improved_rgb_model.pth      # Trong so ImprovedRGBNet (Acc 96.23%)
+|   |-- landmark_model.pth          # Trong so LandmarkBiLSTM (Acc 96.58%)
+|   |-- best_model.pth              # Trong so BaselineCRNN ban dau
+|   |-- split_indices.json          # Chi muc phan chia phan tang 85/15 co dinh
+|   |-- improved_rgb_metrics.json   # Nhat ky hoi tu 26 epochs cua nhanh RGB
+|   `-- landmark_and_hybrid_metrics.json # Ket qua danh gia Landmark va Hybrid
+|-- sign_models.py                  # Dinh nghia kien truc mang, PoseCrop va MediaPipe
+|-- train_improved_rgb.py           # Script tao cache tuan tu va huan luyen nhanh RGB
+|-- train_landmark_model.py         # Script huan luyen LandmarkBiLSTM & danh gia Hybrid
+|-- webcam_demo.py                  # Ung dung nhan dien thoi gian thuc qua Webcam/Video
+|-- baseline.ipynb                  # Notebook CRNN co so ban dau
+|-- improved_baseline.ipynb         # Notebook nang cap tuong thich Google Colab/Kaggle
+`-- README.md                       # Tai lieu huong dan su dung he thong
+\end{lstlisting}
+
+\section{Đoạn mã định nghĩa kiến trúc mạng và hợp nhất xác suất}
+
+\cref{lst:models_core} trích dẫn phần mã nguồn Python cốt lõi định nghĩa tầng gộp chú ý thời gian \texttt{TemporalAttentionPool}, mạng khung xương \texttt{LandmarkBiLSTM} và cơ chế hợp nhất thích ứng hai nhánh trong \texttt{sign\_models.py} và \texttt{webcam\_demo.py}.
+
+\begin{lstlisting}[language=Python, caption={Định nghĩa tầng TemporalAttentionPool và kiến trúc mạng LandmarkBiLSTM}, label={lst:models_core}]
+class TemporalAttentionPool(nn.Module):
+    def __init__(self, dim):
+        super().__init__()
+        self.attn = nn.Sequential(
+            nn.Linear(dim, dim // 2),
+            nn.Tanh(),
+            nn.Linear(dim // 2, 1),
+        )
+
+    def forward(self, seq):
+        # seq shape: (B, T, D)
+        weights = F.softmax(self.attn(seq), dim=1)
+        attn_pooled = torch.sum(seq * weights, dim=1)
+        max_pooled, _ = seq.max(dim=1)
+        return torch.cat([attn_pooled, max_pooled], dim=-1)
+
+
+class LandmarkBiLSTM(nn.Module):
+    def __init__(self, input_dim=573, hidden_size=256, num_classes=100):
+        super().__init__()
+        self.stem = nn.Sequential(
+            nn.LayerNorm(input_dim),
+            nn.Linear(input_dim, hidden_size),
+            nn.GELU(),
+            nn.Dropout(0.20),
+        )
+        self.tconv = nn.Sequential(
+            nn.Conv1d(hidden_size, hidden_size, kernel_size=3, padding=1),
+            nn.BatchNorm1d(hidden_size),
+            nn.GELU(),
+            nn.Dropout(0.20),
+            nn.Conv1d(hidden_size, hidden_size, kernel_size=3, padding=1),
+            nn.BatchNorm1d(hidden_size),
+        )
+        self.rnn = nn.LSTM(
+            input_size=hidden_size,
+            hidden_size=hidden_size,
+            num_layers=2,
+            batch_first=True,
+            bidirectional=True,
+            dropout=0.30,
+        )
+        rnn_dim = hidden_size * 2
+        self.temporal_pool = TemporalAttentionPool(rnn_dim)
+        self.head = nn.Sequential(
+            nn.LayerNorm(rnn_dim * 2),
+            nn.Dropout(0.35),
+            nn.Linear(rnn_dim * 2, hidden_size),
+            nn.GELU(),
+            nn.Dropout(0.20),
+            nn.Linear(hidden_size, num_classes),
+        )
+
+    def forward(self, x):
+        h = self.stem(x)
+        h = F.gelu(h + self.tconv(h.transpose(1, 2)).transpose(1, 2))
+        rnn_out, _ = self.rnn(h)
+        return self.head(self.temporal_pool(rnn_out))
+\end{lstlisting}

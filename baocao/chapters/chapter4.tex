@@ -1,0 +1,182 @@
+% ==============================================================================
+% CHƯƠNG 4: TRIỂN KHAI VÀ THỰC NGHIỆM
+% ==============================================================================
+
+\chapter{TRIỂN KHAI VÀ THỰC NGHIỆM}
+\label{chap:trienkhai}
+
+\section{Môi trường thực nghiệm và thiết lập dữ liệu}
+\label{sec:moitruong}
+
+Toàn bộ quá trình trích xuất đặc trưng, huấn luyện hai nhánh mô hình và kiểm thử thời gian thực được tiến hành đồng nhất trên cấu hình phần cứng và phần mềm như sau:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Cấu hình phần cứng:} Máy tính xách tay trang bị vi xử lý đa nhân (16 luồng xử lý logic), bộ nhớ hệ thống $16{,}8\text{ GB}$ RAM, card đồ họa rời \textbf{NVIDIA GeForce RTX 4050 Laptop GPU} ($6\text{ GB}$ GDDR6 VRAM, trình điều khiển NVIDIA Driver $591.66$ hỗ trợ CUDA $13.1$).
+    \item \textbf{Môi trường phần mềm:} Hệ điều hành Windows 11 64-bit, ngôn ngữ lập trình Python $3.14.5$, thư viện học sâu PyTorch $2.14.1+\text{cu130}$, Torchvision $0.29.1+\text{cu130}$ \cite{paszke2019pytorch}, MediaPipe $1.5.0$, OpenCV $5.1.0$, Pillow $13.0.0$ và Scikit-learn $1.9.1$.
+\end{itemize}
+
+\subsection{Phân chia tập dữ liệu phân tầng nghiêm ngặt}
+Một vấn đề kỹ thuật quan trọng được phát hiện trong mã nguồn cơ sở (\texttt{baseline.ipynb}) là hàm liệt kê tệp \texttt{os.listdir()} không được sắp xếp thứ tự từ điển, đồng thời tên thư mục tiếng Việt chứa ký tự tổ hợp khác nhau giữa hệ điều hành Linux (Google Colab) và Windows (NTFS). Điều này khiến phép chia ngẫu nhiên \texttt{random\_split} không đảm bảo tính bất biến đa nền tảng và có nguy cơ gây rò rỉ dữ liệu kiểm định khi chuyển đổi môi trường.
+
+Để đảm bảo tính khách quan khoa học tuyệt đối, đề tài thực hiện chuẩn hóa toàn bộ tên nhãn theo dạng chính tắc Unicode \textbf{NFC} và xây dựng tập phân chia phân tầng cố định (\texttt{final/split\_indices.json}) với tỷ lệ $85\%$ huấn luyện và $15\%$ kiểm định độc lập trên từng lớp trong tổng số 100 lớp từ vựng. Thống kê chi tiết tập dữ liệu được trình bày trong \cref{tab:dataset_split}.
+
+\begin{table}[htbp]
+\centering
+\caption{Thống kê chi tiết phân chia tập dữ liệu video ngôn ngữ ký hiệu tiếng Việt}
+\label{tab:dataset_split}
+\begin{tabularx}{\textwidth}{l c c X}
+    \toprule
+    \textbf{Tập dữ liệu} & \textbf{Số video} & \textbf{Độ phân giải gốc} & \textbf{Vai trò trong quy trình thực nghiệm} \\
+    \midrule
+    Tập huấn luyện (Stratified Train) & $3.291$ & $224 \times 224$, $30$ khung & Tối ưu tham số hai nhánh mô hình kèm tăng cường dữ liệu \\
+    Tập kiểm định chuẩn (Clean Val) & $584$ & $224 \times 224$, $30$ khung & Đánh giá độc lập 100 lớp (tương đương $5 - 6$ mẫu/lớp) \\
+    Tập kiểm định biến đổi Webcam & $584$ & $224 \times 224$, biến đổi & Đo độ bền dưới phép phóng đại $1{,}33\times$, lệch màu ấm và cắt hụt $12\%$ cuối video \\
+    Tập kiểm thử công khai (Public Test) & $1.630$ & $224 \times 224$, $30$ khung & Kiểm thử ngoại suy không nhãn và đánh giá khử nhiễu hạt \\
+    \midrule
+    \textbf{Tổng số video khảo sát} & \textbf{5.505} & \textbf{RGB, $7{,}5 - 20{,}9\text{ FPS}$} & \textbf{Bao phủ toàn diện 100 lớp ký hiệu VSL} \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Hiện thực hóa quy trình huấn luyện tối ưu bộ nhớ}
+\label{sec:huanluyen}
+
+Quá trình giải mã ngẫu nhiên hàng nghìn tệp video \texttt{.mp4} bằng nhiều tiến trình song song trên ổ đĩa vật lý dễ gây hiện tượng tranh chấp đầu đọc I/O và tràn bộ nhớ ảo khi nạp trùng lặp thư viện CUDA trên Windows. Để giải quyết bài toán hệ thống này, đề tài thiết kế một luồng đọc tuần tự duy nhất duyệt qua toàn bộ $3.875$ video để vừa nén các khung hình sạch dưới dạng chuỗi byte JPEG chất lượng cao vào bộ nhớ đệm RAM ($\approx 770\text{ MB}$), vừa trích xuất đồng thời bộ đệm tọa độ khung xương MediaPipe ($\approx 45{,}4\text{ MB}$).
+
+Nhờ giải pháp bộ nhớ đệm kết hợp kỹ thuật \textbf{Tích lũy đạo hàm} (Gradient Accumulation với bó vi mô $16 \times 2 = 32$) và tính toán độ chính xác hỗn hợp \texttt{torch.amp.autocast}, mức tiêu thụ bộ nhớ đồ họa được kiểm soát ổn định ở $5{,}08\text{ GB} / 6{,}14\text{ GB}$ VRAM tại công suất tối đa $70\text{ W}$ của GPU RTX 4050. Đoạn mã cốt lõi thực thi vòng lặp huấn luyện nhánh \texttt{ImprovedRGBNet} với tốc độ học phân tầng (differential learning rate) cho mạng xương sống và đầu phân loại được minh họa tại \cref{lst:train_rgb}.
+
+\begin{lstlisting}[language=Python, caption={Vòng lặp huấn luyện nhánh ImprovedRGBNet sử dụng AMP và tích lũy gradient trên GPU}, label={lst:train_rgb}]
+def train_epoch_amp(model, loader, criterion, optimizer, scaler, device):
+    model.train()
+    total_loss = 0.0
+    optimizer.zero_grad(set_to_none=True)
+    num_steps = len(loader)
+
+    for step, batch in enumerate(loader, start=1):
+        frames = batch["frames"].to(device, non_blocking=True)
+        labels = batch["label_idx"].to(device, non_blocking=True)
+
+        with torch.amp.autocast("cuda", enabled=(device == "cuda")):
+            logits = model(frames)
+            loss = criterion(logits, labels)
+
+        # Accumulate gradients over 2 micro-batches (effective batch = 32)
+        scaler.scale(loss / 2.0).backward()
+        if step % 2 == 0 or step == num_steps:
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
+            scaler.step(optimizer)
+            scaler.update()
+            optimizer.zero_grad(set_to_none=True)
+
+        total_loss += loss.item()
+    return total_loss / max(1, num_steps)
+\end{lstlisting}
+
+Trong quá trình huấn luyện \texttt{ImprovedRGBNet} (26 epochs, $\lambda = 10^{-3}$ với AdamW \cite{loshchilov2019adamw} và Label Smoothing $\varepsilon = 0{,}10$ \cite{szegedy2016rethinking}), mỗi đoạn video đầu vào đều trải qua phép tăng cường dữ liệu nhất quán theo chuỗi: co giãn cửa sổ thời gian ngẫu nhiên, phóng đại/thu nhỏ tỷ lệ $0{,}68\times - 1{,}22\times$, biến thiên tỷ lệ khung $0{,}84 - 1{,}20$, dịch tâm $\pm 12\%$ và biến đổi cân bằng trắng R/G/B ($0{,}84 - 1{,}16$). Song song đó, nhánh \texttt{LandmarkBiLSTM} được huấn luyện trong 65 epochs với kỹ thuật mô phỏng rớt khớp bàn tay ngẫu nhiên ($p = 0{,}30$) và nhiễu tọa độ Gauss ($\sigma \in [0{,}008; 0{,}028]$) nhằm tăng sức chống chịu trước hiện tượng nhòe chuyển động trên camera thực.
+
+\section{Kết quả thực nghiệm và phân tích định lượng}
+\label{sec:ketqua_danhgia}
+
+\subsection{Các độ đo đánh giá đa lớp}
+Với tập kiểm định gồm $K = 100$ lớp, gọi $TP_k, FP_k, FN_k$ lần lượt là số lượng mẫu dương tính thật, dương tính giả và âm tính giả của lớp thứ $k$. Bên cạnh độ chính xác toàn cục (Accuracy), đề tài sử dụng bộ chỉ số trung bình vĩ mô (\textbf{Macro-averaged Precision, Recall và F1-score}) để đánh giá công bằng mọi lớp từ vựng:
+\begin{equation}
+    \begin{aligned}
+        \mathrm{Prec}_{\text{macro}} &= \frac{1}{K}\sum_{k=1}^{K}\frac{TP_k}{TP_k + FP_k}, \qquad
+        \mathrm{Rec}_{\text{macro}} = \frac{1}{K}\sum_{k=1}^{K}\frac{TP_k}{TP_k + FN_k}, \\
+        \mathrm{F1}_{\text{macro}} &= \frac{1}{K}\sum_{k=1}^{K}\frac{2\,\mathrm{Prec}_k\,\mathrm{Rec}_k}{\mathrm{Prec}_k + \mathrm{Rec}_k}
+    \end{aligned}
+    \label{eq:metrics_f1}
+\end{equation}
+
+\subsection{Phân tích quá trình hội tụ}
+Diễn biến hàm mất mát và các chỉ số hiệu năng theo từng epoch của nhánh \texttt{ImprovedRGBNet} trên tập kiểm định độc lập ($584$ video) được biểu diễn trong \cref{fig:training_curves}.
+
+\insertfigure[width=0.98\linewidth]{figures/chapter4/training_curves.png}{Đồ thị hội tụ hàm mất mát (a) và độ chính xác cùng điểm Macro F1-score trên tập kiểm định độc lập (b) của mô hình \texttt{ImprovedRGBNet}}{fig:training_curves}
+
+Quan sát \cref{fig:training_curves}, có thể rút ra ba nhận xét quan trọng:
+\begin{enumerate}[label=\arabic*)]
+    \item Nhờ khởi tạo trọng số ResNet-18 tiền huấn luyện kết hợp tốc độ học phân tầng ($2{,}0 \times 10^{-4}$ cho khối tích chập và $5{,}0 \times 10^{-4}$ cho khối BiLSTM -- Attention), mô hình tăng tốc hội tụ rất nhanh trong 9 epoch đầu, nâng độ chính xác kiểm định từ $7{,}36\%$ (Epoch 1) lên $89{,}04\%$ (Epoch 9).
+    \item Đường cong \texttt{Train Loss} và \texttt{Val Loss} giảm song hành và tiệm cận ổn định quanh ngưỡng lý thuyết của Label Smoothing ($\approx 0{,}88 - 0{,}97$), hoàn toàn không xuất hiện hiện tượng phân kỳ tăng ngược \texttt{Val Loss} như mô hình cơ sở không điều chuẩn.
+    \item Mô hình đạt đỉnh hội tụ tại \textbf{Epoch 24} với \textbf{Val Accuracy = 96,23\%} và \textbf{Macro F1 = 92,87\%}. Tương tự, nhánh khung xương \texttt{LandmarkBiLSTM} hội tụ nhanh chóng và đạt đỉnh \textbf{Val Accuracy = 96,58\%} cùng \textbf{Macro F1 = 94,34\%} từ Epoch 45.
+\end{enumerate}
+
+\subsection{Đối sánh hiệu năng toàn diện và kiểm thử áp lực Webcam \texorpdfstring{$16:9$}{16:9}}
+Kết quả định lượng tính theo \cref{eq:metrics_f1} của các cấu hình mô hình trên cả tập kiểm định chuẩn và tập kiểm định biến đổi miền webcam được tổng hợp tại \cref{tab:main_results}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Đối sánh định lượng hiệu năng các mô hình trên tập kiểm định chuẩn và tập biến đổi miền webcam}
+\label{tab:main_results}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.3cm} c c c c >{\raggedright\arraybackslash}X}
+    \toprule
+    \textbf{Cấu hình / Kịch bản} & \textbf{Acc} & \textbf{Prec} & \textbf{Rec} & \textbf{F1} & \textbf{Nhận xét kỹ thuật} \\
+    \midrule
+    Baseline CRNN (Chuẩn) & -- & $84{,}09\%$ & $82{,}51\%$ & $82{,}69\%$ & Chưa tăng cường dữ liệu, chỉ lấy $\vect{h}_{16}$ \\
+    \texttt{ImprovedRGBNet} (Chuẩn) & $96{,}23\%$ & $93{,}30\%$ & $93{,}22\%$ & $92{,}87\%$ & Tăng $+10{,}18\%$ F1 nhờ BiLSTM + Attention \\
+    \texttt{ImprovedRGBNet} (Webcam) & $94{,}18\%$ & $92{,}56\%$ & $90{,}91\%$ & $91{,}09\%$ & Bền vững khi zoom $1{,}33\times$ và lệch màu \\
+    \texttt{LandmarkBiLSTM} (573-D) & $96{,}58\%$ & $95{,}37\%$ & $94{,}12\%$ & $94{,}34\%$ & Bất biến 100\% với phông nền và ánh sáng \\
+    \midrule
+    \textbf{Hybrid Ensemble (Chuẩn)} & \textbf{96,92\%} & \textbf{95,91\%} & \textbf{94,49\%} & \textbf{94,79\%} & \textbf{Hiệu năng tối ưu trên dữ liệu chuẩn} \\
+    \textbf{Hybrid Ensemble (Webcam)} & \textbf{96,58\%} & \textbf{95,70\%} & \textbf{93,80\%} & \textbf{94,26\%} & \textbf{Chỉ giảm 0,34\% Acc dưới nhiễu webcam} \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+Để kiểm chứng sát thực nhất với bối cảnh người dùng ngồi giao tiếp trước camera máy tính xách tay màn hình rộng $16:9$, đề tài thiết kế thêm bộ kiểm thử áp lực (Stress-test) trên 20 lớp từ vựng đại diện lấy từ tập kiểm định độc lập dưới 4 điều kiện khắc nghiệt: (1) dữ liệu chuẩn, (2) khung $16:9$ người ngồi gần phóng đại $1{,}45\times$ lệch tâm kèm ánh đèn vàng ấm, (3) khung $16:9$ người đứng xa thu nhỏ $0{,}72\times$ trong phòng thiếu sáng ($65\%$ cường độ sáng), và (4) cắt bỏ $12\%$ đầu và $15\%$ cuối thời lượng video. Số liệu chi tiết được trình bày trong \cref{tab:stress_results} và trực quan hóa tại \cref{fig:model_comparison}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kết quả kiểm thử áp lực trên các kịch bản giả lập khung hình webcam $16:9$ thực tế ($N = 20$ lớp)}
+\label{tab:stress_results}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X c c c c}
+    \toprule
+    \textbf{Kịch bản kiểm thử áp lực} & \textbf{Baseline cũ} & \textbf{ImprovedRGB} & \textbf{Landmark} & \textbf{Hybrid AI} \\
+    \midrule
+    1. Video kiểm định chuẩn ($224 \times 224$) & $100{,}0\%$ ($20/20$) & $100{,}0\%$ ($20/20$) & $100{,}0\%$ ($20/20$) & \textbf{100,0\%} ($20/20$) \\
+    2. Khung $16:9$ ngồi gần + đèn vàng & $85{,}0\%$ ($17/20$) & $95{,}0\%$ ($19/20$) & $90{,}0\%$ ($18/20$) & \textbf{100,0\%} ($20/20$) \\
+    3. Khung $16:9$ đứng xa + thiếu sáng & $15{,}0\%$ ($3/20$) & $95{,}0\%$ ($19/20$) & $70{,}0\%$ ($14/20$) & \textbf{95,0\%} ($19/20$) \\
+    4. Cắt hụt pha nghỉ đầu \& cuối & $100{,}0\%$ ($20/20$) & $100{,}0\%$ ($20/20$) & $100{,}0\%$ ($20/20$) & \textbf{100,0\%} ($20/20$) \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+\insertfigure[width=0.96\linewidth]{figures/chapter4/benchmark_comparison.png}{Biểu đồ đối sánh hiệu năng nhận diện giữa mô hình cơ sở và các kiến trúc đề xuất trên các kịch bản kiểm định và kiểm thử áp lực}{fig:model_comparison}
+
+Phân tích dữ liệu từ \cref{tab:main_results}, \cref{tab:stress_results} và \cref{fig:model_comparison} làm sáng tỏ giá trị bổ trợ mạnh mẽ của kiến trúc lai ghép:
+\begin{itemize}[leftmargin=1.5cm]
+    \item Trong kịch bản khung $16:9$ người đứng xa kèm ánh sáng yếu, phương pháp cắt tâm cố định của mô hình cơ sở sụp đổ hoàn toàn xuống còn \textbf{15,0\%} ($3/20$), giải thích chính xác hiện tượng mô hình cũ đoán lặp lại các nhãn mặc định như \textit{Chiều} hoặc \textit{Ăn} khi thử nghiệm thực tế. Ngược lại, nhờ \texttt{PoseAlignedFramer} tự động thu phóng đúng tỷ lệ vai kết hợp mô hình tăng cường dữ liệu, hệ thống Hybrid nâng tỷ lệ nhận diện đúng vọt lên \textbf{95,0\%} ($19/20$).
+    \item Trong kịch bản ngồi gần lệch tâm dưới ánh đèn vàng, tổ hợp \textbf{Hybrid Ensemble} sửa được toàn bộ sai số riêng lẻ của từng nhánh đơn lẻ để đạt độ chính xác tuyệt đối \textbf{100,0\%} ($20/20$). Đồng thời, khi kiểm thử với khung hình phòng trống không có người làm ký hiệu, cờ \texttt{hands\_active} trả về \texttt{False} chính xác $100\%$, triệt tiêu hoàn toàn hiện tượng dự đoán sai ở trạng thái nghỉ.
+\end{itemize}
+
+\section{Đóng gói và đánh giá hiệu năng ứng dụng thời gian thực}
+\label{sec:donggoi}
+
+Hai tệp trọng số tối ưu \texttt{improved\_rgb\_model.pth} ($56{,}36\text{ MB}$) và \texttt{landmark\_model.pth} ($13{,}73\text{ MB}$) cùng bộ gói tác vụ MediaPipe ngoại tuyến được tích hợp đồng bộ vào lớp điều phối \texttt{SignPredictorEngine} trong ứng dụng \texttt{webcam\_demo.py}. Kết quả hiển thị thực tế của giao diện khi nhận diện cử chỉ trên khung hình màn hình rộng được minh họa tại \cref{fig:webcam_ui}.
+
+\insertfigure[width=0.92\linewidth]{figures/chapter4/webcam_ui_demo.png}{Giao diện thực tế của ứng dụng \texttt{webcam\_demo.py} hiển thị khung xương MediaPipe, hộp căn chỉnh \texttt{PoseAlignedFramer}, cửa sổ xem trước PIP $224 \times 224$ và kết quả nhận diện Top-3 tiếng Việt}{fig:webcam_ui}
+
+Các chỉ số đo đạc thời gian phản hồi thực tế và mức chiếm dụng tài nguyên phần cứng của toàn bộ pipeline suy luận trên máy tính xách tay trang bị GPU RTX 4050 được tổng hợp trong \cref{tab:latency_profile}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Phân tích độ trễ suy luận và mức tiêu thụ tài nguyên của ứng dụng thời gian thực}
+\label{tab:latency_profile}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.5cm} c c c >{\raggedright\arraybackslash}X}
+    \toprule
+    \textbf{Công đoạn xử lý} & \textbf{Độ trễ} & \textbf{RAM} & \textbf{VRAM} & \textbf{Đánh giá vận hành} \\
+    \midrule
+    Đọc khung \& khử nhiễu thích ứng & $2{,}4\text{ ms}$ & $48\text{ MB}$ & -- & Xử lý trực tiếp trên CPU cho mỗi khung \\
+    MediaPipe Pose + Hands + PoseCrop & $14{,}8\text{ ms}$ & $165\text{ MB}$ & -- & Xem trước mượt $\approx 25 - 30\text{ FPS}$ \\
+    Suy luận \texttt{ImprovedRGBNet} ($16$ khung) & $11{,}6\text{ ms}$ & $90\text{ MB}$ & $420\text{ MB}$ & Tăng tốc song song trên nhân CUDA \\
+    Suy luận \texttt{LandmarkBiLSTM} ($24$ khung) & $2{,}1\text{ ms}$ & $35\text{ MB}$ & $65\text{ MB}$ & Phản hồi gần như tức thời \\
+    Hợp nhất xác suất \& kết xuất UI & $4{,}5\text{ ms}$ & $52\text{ MB}$ & -- & Hiển thị phông tiếng Việt sắc nét \\
+    \midrule
+    \textbf{Tổng độ trễ sau khi hạ tay} & \textbf{18,2 ms} & \textbf{390 MB} & \textbf{485 MB} & \textbf{Đáp ứng xuất sắc thời gian thực} \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+Số liệu tại \cref{tab:latency_profile} khẳng định ngay sau khi người dùng kết thúc cử chỉ, hệ thống chỉ mất khoảng \textbf{18,2 ms} để hoàn tất suy luận tổ hợp cả hai mạng học sâu và hiển thị kết quả lên màn hình, tiêu thụ dưới $0{,}5\text{ GB}$ VRAM và vận hành hoàn toàn mượt mà trong các phiên kiểm thử thực tế kéo dài liên tục trên máy tính cá nhân.

@@ -259,20 +259,34 @@ def run_video_test(engine, video_path):
     return top3
 
 
+def open_working_camera(index=0):
+    backends = [cv2.CAP_DSHOW, cv2.CAP_ANY] if os.name == "nt" else [cv2.CAP_ANY]
+    for api in backends:
+        cap = cv2.VideoCapture(index, api)
+        if not cap.isOpened():
+            cap.release()
+            continue
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        for _ in range(5):
+            ok, fr = cap.read()
+            if ok and fr is not None and fr.size > 0:
+                return cap
+            time.sleep(0.05)
+        cap.release()
+    return None
+
+
 def run_webcam():
     engine = SignPredictorEngine()
     print(
         f"Loaded backends: {list(engine.models.keys())} | Active: {engine.backend} | Device: {engine.device}"
     )
 
-    cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
+    cap = open_working_camera(0)
+    if cap is None:
         engine.close()
-        raise RuntimeError("Không mở được camera laptop (VideoCapture(0)).")
-
-    # Request 640x480 or 1280x720 for wider field of view
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        raise RuntimeError("Không mở được hoặc không đọc được khung hình từ camera laptop.")
 
     font_lg = load_font(26)
     font_sm = load_font(15)
@@ -304,11 +318,17 @@ def run_webcam():
     top3 = []
 
     print("Camera đã sẵn sàng! Chế độ mặc định: TỰ ĐỘNG THEO TAY [A]. Nhấn Q để thoát.")
+    failed_reads = 0
     try:
         while True:
             ret, raw_bgr = cap.read()
-            if not ret:
-                break
+            if not ret or raw_bgr is None:
+                failed_reads += 1
+                if failed_reads > 15:
+                    break
+                time.sleep(0.02)
+                continue
+            failed_reads = 0
 
             proc_bgr = cv2.flip(raw_bgr, 1) if flip_input else raw_bgr.copy()
             proc_rgb = maybe_denoise_rgb(cv2.cvtColor(proc_bgr, cv2.COLOR_BGR2RGB))

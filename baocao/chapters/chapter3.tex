@@ -1,0 +1,124 @@
+% ==============================================================================
+% CHƯƠNG 3: PHÂN TÍCH VÀ THIẾT KẾ ỨNG DỤNG AI
+% ==============================================================================
+
+\chapter{PHÂN TÍCH VÀ THIẾT KẾ ỨNG DỤNG AI}
+\label{chap:thietke}
+
+\section{Phân tích yêu cầu bài toán và chẩn đoán thực tế}
+\label{sec:yeucau}
+
+Từ quá trình khảo sát thực nghiệm mô hình cơ sở trên luồng camera máy tính xách tay, đề tài xác định hệ thống cần giải quyết đồng thời hai nhóm yêu cầu kỹ thuật cốt lõi:
+\begin{enumerate}[label=\arabic*)]
+    \item \textbf{Yêu cầu chức năng (Functional Requirements):}
+    \begin{itemize}
+        \item Thu nhận trực tiếp luồng hình ảnh từ webcam độ phân giải chuẩn HD ($1280 \times 720$) hoặc đọc từ tệp video định dạng \texttt{.mp4}, \texttt{.avi}, \texttt{.mov}, \texttt{.mkv}.
+        \item Tự động loại bỏ khung hình lỗi đơn sắc, khử nhiễu xung muối tiêu và định vị khung xương người dùng để căn chỉnh vùng cắt hình ảnh về đúng tỷ lệ chuẩn $224 \times 224$.
+        \item Phát hiện tự động trạng thái hoạt động của bàn tay để bắt đầu và kết thúc ghi nhận một cử chỉ mà không buộc người dùng phải chạm tay vào bàn phím; đồng thời hỗ trợ chế độ đếm ngược 2 giây và chế độ nhận diện liên tục.
+        \item Dự đoán và hiển thị trực quan Top-3 nhãn ký hiệu tiếng Việt có dấu kèm độ tin cậy phần trăm, cho phép chuyển đổi linh hoạt giữa 4 chế độ mô hình (\texttt{Hybrid}, \texttt{Landmark}, \texttt{Improved RGB}, \texttt{Baseline}).
+    \end{itemize}
+    \item \textbf{Yêu cầu phi chức năng (Non-functional Requirements):}
+    \begin{itemize}
+        \item \textit{Tính bất biến môi trường:} Duy trì độ chính xác ổn định khi thay đổi khoảng cách đứng ($0{,}6\text{ m} - 1{,}8\text{ m}$), ánh sáng phòng (đèn huỳnh quang, đèn vàng, thiếu sáng) và phông nền phía sau.
+        \item \textit{Hiệu năng thời gian thực:} Tốc độ xử lý luồng xem trước đạt $20 - 30\text{ FPS}$ và độ trễ suy luận tổ hợp hai nhánh dưới $60\text{ ms}$ cho mỗi cử chỉ hoàn chỉnh trên GPU phổ thông.
+        \item \textit{Tính mô-đun hóa:} Tách biệt rõ tầng định nghĩa mô hình (\texttt{sign\_models.py}), tầng huấn luyện và tầng giao diện tương tác (\texttt{webcam\_demo.py}).
+    \end{itemize}
+\end{enumerate}
+
+\section{Kiến trúc tổng thể hệ thống Hybrid AI}
+\label{sec:kientruc_hethong}
+
+Để kết hợp ưu điểm giàu chi tiết hình thái của mạng tích chập ảnh RGB với tính bất biến phông nền tuyệt đối của quỹ đạo khớp xương 3D, đề tài thiết kế kiến trúc hệ thống \textbf{Hybrid AI hai nhánh song song} như trình bày trong \cref{fig:hybrid_pipeline}.
+
+\insertfigure[width=0.98\linewidth]{figures/chapter3/hybrid_architecture.png}{Sơ đồ kiến trúc tổng thể hệ thống Hybrid AI kết hợp nhánh hình ảnh căn khung cơ thể và nhánh khung xương bất biến nền}{fig:hybrid_pipeline}
+
+Theo luồng dữ liệu trong \cref{fig:hybrid_pipeline}, hệ thống vận hành qua 4 giai đoạn chặt chẽ:
+\begin{enumerate}[label=\arabic*.]
+    \item \textbf{Thu nhận và tiền xử lý khử nhiễu:} Khung hình thô được kiểm tra độ lệch chuẩn cường độ sáng ($\mathrm{std} \ge 3{,}0$) nhằm loại bỏ các khung đơn sắc lỗi. Tiếp đó, thuật toán kiểm tra tỷ lệ điểm ảnh đột biến so với ảnh lọc trung vị $3 \times 3$; nếu tỷ lệ điểm nhiễu vượt ngưỡng $3{,}5\%$, ảnh được khử nhiễu muối tiêu tự động trước khi đưa vào bước định vị.
+    \item \textbf{Định vị MediaPipe và cổng bắt nhịp cử chỉ:} Mô-đun \texttt{PoseLandmarker} và \texttt{HandLandmarker} \cite{lugaresi2019mediapipe,zhang2020mediapipehands} xác định tọa độ thân trên cùng hai bàn tay. Khi phát hiện cổ tay người dùng nâng cao vượt qua ngưỡng nghỉ ngang bụng, cổng tự động kích hoạt thu thập chuỗi cử chỉ (ghép thêm 4 khung hình từ bộ đệm vòng Pre-roll để bảo toàn pha khởi phát động tác).
+    \item \textbf{Suy luận song song hai nhánh chuyên biệt:} Chuỗi khung hình đã căn chỉnh được lấy mẫu đồng đều về $T_{\text{RGB}} = 16$ khung chuẩn hóa ImageNet \cite{deng2009imagenet} đưa vào \texttt{ImprovedRGBNet}, đồng thời chuỗi $T_{\text{LM}} = 24$ véc-tơ đặc trưng hình học $573$ chiều được đưa vào \texttt{LandmarkBiLSTM}.
+    \item \textbf{Hợp nhất xác suất thích ứng và hiển thị:} Hai phân phối xác suất hậu nghiệm được kết hợp có trọng số phụ thuộc vào tỷ lệ khung hình bắt rõ bàn tay, sau đó qua bộ lọc ngưỡng tin cậy trước khi hiển thị lên giao diện tiếng Việt.
+\end{enumerate}
+
+\section{Thiết kế thuật toán căn khung tự động và hai nhánh mô hình}
+\label{sec:thietke_pipeline}
+
+\subsection{Thuật toán căn khung cơ thể tự động (\texorpdfstring{\texttt{PoseAlignedFramer}}{PoseAlignedFramer})}
+Qua thống kê hình học bằng MediaPipe trên toàn bộ tập huấn luyện gốc, người thực hiện ký hiệu chuẩn trong khung $224 \times 224$ có tung độ đỉnh mũi trung vị $y_{\text{nose}} \approx 0{,}338$, tung độ tâm hai vai $y_{\text{sh}} \approx 0{,}532$ và bề rộng hai vai chiếm tỷ lệ $w_{\text{sh}} \approx 0{,}340$ chiều ngang ảnh. Nếu áp dụng phép cắt vuông cố định ở chính giữa khung webcam $16:9$ như phương pháp truyền thống, người ngồi lệch tâm hoặc ngồi gần màn hình laptop sẽ bị phóng đại quá mức và cắt cụt vùng chuyển động cánh tay.
+
+Mô-đun \texttt{PoseAlignedFramer} khắc phục triệt để vấn đề này bằng cách tính toán hộp giới hạn ảo $\vect{b}_t = [c_x, c_y, r_w, r_h]^\top$ từ tọa độ hai vai và đỉnh mũi sao cho sau khi trích xuất và co giãn về $224 \times 224$, tâm vai luôn nằm tại $0{,}532$ chiều cao và độ rộng vai luôn chiếm $0{,}340$ chiều ngang. Để ngăn khung cắt bị rung giật khi người dùng vung tay mạnh, tham số hộp cắt được làm mượt qua bộ lọc trung bình trượt hàm mũ (EMA) với hệ số $\beta = 0{,}20$:
+\begin{equation}
+    \bar{\vect{b}}_t = (1 - \beta)\bar{\vect{b}}_{t-1} + \beta \vect{b}_t
+    \label{eq:ema_crop}
+\end{equation}
+Nhờ bộ lọc làm mượt trong \cref{eq:ema_crop}, trường hợp hộp ảo mở rộng vượt ra ngoài biên khung hình camera (khi người dùng ngồi quá sát màn hình), thuật toán tự động đệm biên lặp điểm ảnh (\texttt{BORDER\_REPLICATE}) để bảo toàn đúng tỷ lệ kích thước cơ thể. Hiệu quả thực tế của \texttt{PoseAlignedFramer} so với phép cắt vuông tâm cố định được minh chứng rõ nét trong \cref{fig:pose_framing}.
+
+\insertfigure[width=0.96\linewidth]{figures/chapter3/pose_framing_demo.png}{Minh họa so sánh phép cắt vuông tâm cố định (b) làm lệch khung cơ thể và thuật toán \texttt{PoseAlignedFramer} (c) tự động căn chỉnh đúng tỷ lệ chuẩn của tập huấn luyện trên khung hình $16:9$}{fig:pose_framing}
+
+\subsection{Thiết kế véc-tơ đặc trưng hình học -- động học 573 chiều}
+Trên nhánh khung xương, tại mỗi thời điểm $t \in \{1, \dots, 24\}$, hệ thống trích xuất véc-tơ đặc trưng tĩnh $\vect{s}_t \in \R^{288}$ hoàn toàn bất biến với vị trí đứng và tỷ lệ khung hình, sau đó nội suy tuyến tính các khoảng trống mất dấu ngắn ($1 - 2$ khung hình do nhòe chuyển động) và ghép nối với véc-tơ vận tốc tức thời $\vect{v}_t = \vect{s}_t^{(1:285)} - \vect{s}_{t-1}^{(1:285)} \in \R^{285}$ để tạo thành véc-tơ đầu vào $\vect{x}_t^{\text{LM}} \in \R^{573}$. Cấu trúc chi tiết từng thành phần của véc-tơ này được trình bày tại \cref{tab:landmark_dims}.
+
+\begin{table}[htbp]
+\centering
+\caption{Cấu trúc chi tiết véc-tơ đặc trưng khung xương 573 chiều trên mỗi khung hình}
+\label{tab:landmark_dims}
+\begin{tabularx}{\textwidth}{l c X}
+    \toprule
+    \textbf{Nhóm đặc trưng thành phần} & \textbf{Số chiều} & \textbf{Ý nghĩa hình học và ngữ nghĩa ký hiệu} \\
+    \midrule
+    Tọa độ 13 khớp thân trên chuẩn hóa & 26 & Vị trí tương đối $(\tilde{x}, \tilde{y})$ của mũi, mắt, tai, miệng, vai, khuỷu tay và cổ tay quy chiếu theo tâm vai. \\
+    Vị trí toàn cục \& hình dáng bàn tay trái & 105 & Gồm $42$ tọa độ vị trí bàn tay so với cơ thể và $63$ tọa độ 3D cục bộ quy chiếu theo cổ tay, chia cho chiều dài lòng bàn tay (nắm bắt hình thái ngón tay). \\
+    Vị trí toàn cục \& hình dáng bàn tay phải & 105 & Cấu trúc đối xứng với bàn tay trái (gán nhãn trái/phải ổn định bằng khoảng cách cực tiểu tới hai cổ tay của Pose). \\
+    Véc-tơ tương quan tay -- vùng mặt/ngực & 40 & Khoảng cách có hướng $(\Delta\tilde{x}, \Delta\tilde{y})$ từ cổ tay và đầu ngón trỏ của mỗi tay tới 5 mốc neo: \textit{Mũi, Miệng, Tai trái, Tai phải, Tâm ngực} (phân biệt rõ \textit{Ăn, Nghe, Nhìn, Chào}). \\
+    Tương tác hình học giữa hai bàn tay & 9 & Độ lệch $(\Delta\tilde{x}, \Delta\tilde{y})$ và khoảng cách Euclid giữa hai cổ tay, hai đầu ngón cái và hai đầu ngón trỏ. \\
+    Cờ trạng thái hiện diện khớp & 3 & Biến nhị phân báo hiệu độ tin cậy phát hiện của thân trên, bàn tay trái và bàn tay phải. \\
+    Véc-tơ vận tốc chuyển động ($\Delta_t$) & 285 & Sai phân bậc nhất giữa khung $t$ và $t-1$ của toàn bộ 285 chiều không gian, mô tả hướng và tốc độ vung tay. \\
+    \midrule
+    \textbf{Tổng số chiều trên mỗi thời điểm $t$} & \textbf{573} & \textbf{Đầu vào chuỗi $(T_{\text{LM}} = 24, D = 573)$ cho \texttt{LandmarkBiLSTM}} \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Cấu trúc tầng mạng và cơ chế hợp nhất thích ứng}
+Thông số kỹ thuật chi tiết của hai mô hình \texttt{ImprovedRGBNet} và \texttt{LandmarkBiLSTM} được đối chiếu tại \cref{tab:arch_specs}. Đặc biệt, ở nhánh \texttt{LandmarkBiLSTM}, trước khi đưa vào khối BiLSTM 2 tầng, chuỗi đặc trưng đi qua một khối tích chập thời gian 1 chiều có kết nối tắt phần dư (\texttt{Conv1d} với kích thước nhân $k = 3$, kèm \texttt{BatchNorm1d} và \texttt{GELU}) nhằm làm trơn nhiễu dao động khớp cục bộ giữa các khung hình kề nhau.
+
+\begin{table}[htbp]
+\centering
+\caption{Thông số kiến trúc chi tiết của hai nhánh mô hình trong hệ thống Hybrid AI}
+\label{tab:arch_specs}
+\begin{tabularx}{\textwidth}{l X X}
+    \toprule
+    \textbf{Thành phần} & \textbf{Nhánh \texttt{ImprovedRGBNet}} & \textbf{Nhánh \texttt{LandmarkBiLSTM}} \\
+    \midrule
+    Kích thước đầu vào & Ten-xơ ảnh $(B, 16, 3, 224, 224)$ & Ten-xơ đặc trưng $(B, 24, 573)$ \\
+    Khối trích xuất cơ sở & ResNet-18 \cite{he2016deep} + AdaptiveAvgPool2d + Dropout($0{,}30$) $\rightarrow (B, 16, 512)$ & LayerNorm + Linear($573 \rightarrow 256$) + Khối Residual 1D-Conv ($k=3$) $\rightarrow (B, 24, 256)$ \\
+    Khối mô hình hóa chuỗi & BiLSTM 2 tầng, \texttt{hidden\_size} $= 256$, Recurrent Dropout $= 0{,}30 \rightarrow (B, 16, 512)$ & BiLSTM 2 tầng, \texttt{hidden\_size} $= 256$, Recurrent Dropout $= 0{,}30 \rightarrow (B, 24, 512)$ \\
+    Tầng gộp thời gian & Ghép nối Temporal Attention + Temporal Max Pool $\rightarrow 1024$ chiều & Ghép nối Temporal Attention + Temporal Max Pool $\rightarrow 1024$ chiều \\
+    Đầu phân loại (Head) & LayerNorm $\rightarrow$ Dropout($0{,}40$) $\rightarrow$ Linear($1024 \rightarrow 256$) $\rightarrow$ GELU $\rightarrow$ Dropout($0{,}25$) $\rightarrow$ Linear($256 \rightarrow 100$) & LayerNorm $\rightarrow$ Dropout($0{,}35$) $\rightarrow$ Linear($1024 \rightarrow 256$) $\rightarrow$ GELU $\rightarrow$ Dropout($0{,}20$) $\rightarrow$ Linear($256 \rightarrow 100$) \\
+    Dung lượng tệp trọng số & $56{,}36\text{ MB}$ (\texttt{improved\_rgb\_model.pth}) & $13{,}73\text{ MB}$ (\texttt{landmark\_model.pth}) \\
+    \bottomrule
+\end{tabularx}
+\end{table}
+
+Tại tầng hợp nhất quyết định, gọi $r_{\text{hand}} \in [0, 1]$ là tỷ lệ số khung hình trong cửa sổ quan sát phát hiện được ít nhất một bàn tay qua MediaPipe. Phân phối xác suất tổng hợp $\vect{p}_{\text{hybrid}}$ được tính theo cơ chế trọng số thích ứng:
+\begin{equation}
+    \vect{p}_{\text{hybrid}} = (1 - w_{\text{LM}})\,\vect{p}_{\text{RGB}} + w_{\text{LM}}\,\vect{p}_{\text{LM}}, \quad
+    w_{\text{LM}} =
+    \begin{cases}
+        0{,}62, & \text{nếu } r_{\text{hand}} \ge 0{,}35 \\
+        0{,}25, & \text{nếu } r_{\text{hand}} < 0{,}35
+    \end{cases}
+    \label{eq:hybrid_fusion}
+\end{equation}
+Theo quy tắc trong \cref{eq:hybrid_fusion}, khi bàn tay được quan sát rõ ràng ($r_{\text{hand}} \ge 0{,}35$), hệ thống ưu tiên trọng số cao hơn ($62\%$) cho nhánh khung xương bất biến nền nhằm triệt tiêu nhiễu ngoại cảnh webcam; ngược lại, khi bàn tay di chuyển quá nhanh gây nhòe khiến MediaPipe mất dấu tạm thời, hệ thống tự động chuyển trọng tâm sang nhánh hình ảnh \texttt{ImprovedRGBNet} ($75\%$).
+
+\section{Thiết kế giao diện người dùng thời gian thực}
+\label{sec:thietke_ui}
+
+Giao diện ứng dụng \texttt{webcam\_demo.py} được thiết kế tối ưu cho trải nghiệm giao tiếp tự nhiên trước màn hình laptop:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{Vùng hiển thị trung tâm:} Hiển thị luồng video trực tiếp (mặc định bật chế độ lật gương hiển thị để người dùng dễ căn chỉnh tư thế, trong khi luồng ảnh đưa vào mô hình vẫn giữ đúng chiều tay thuận thực tế), phủ trực tiếp lớp đồ họa khung xương bàn tay (màu xanh lục), khớp vai -- khuỷu tay (màu vàng cam) và khung chữ nhật \texttt{PoseAlignedFramer}.
+    \item \textbf{Cửa sổ hình-trong-hình (PIP Inset $96 \times 96$ pixel):} Đặt tại góc trên bên phải, phản ánh chính xác vùng ảnh $224 \times 224$ đã căn chỉnh đang được nạp vào nhánh RGB.
+    \item \textbf{Thanh thông tin kết quả phía trên (Top Banner):} Kết xuất bằng thư viện Pillow với phông chữ hệ thống \texttt{Segoe UI} hỗ trợ đầy đủ dấu tiếng Việt, hiển thị chế độ hoạt động hiện tại, mô hình đang kích hoạt, nhãn dự đoán Top-1 (đổi màu xanh lá khi độ tự tin $\ge 45\%$, màu vàng cảnh báo khi thấp hơn và hiển thị thông báo \textit{``Chưa rõ động tác''} nếu xác suất cực đại $< 22\%$) cùng hai nhãn gợi ý Top-2 và Top-3.
+    \item \textbf{Thanh trợ giúp phím tắt phía dưới (Bottom Bar):} Liệt kê trực quan toàn bộ phím điều khiển nhanh để người dùng chuyển đổi chế độ mà không cần thoát ứng dụng.
+\end{itemize}

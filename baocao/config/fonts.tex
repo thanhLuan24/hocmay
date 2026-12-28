@@ -1,0 +1,27 @@
+% ==============================================================================
+% CONFIG: FONTS.TEX
+% CẤU HÌNH TYPOGRAPHY CHUẨN LATIN MODERN CỦA LATEX
+% Sử dụng hệ font Latin Modern chuẩn mực, tương thích hoàn toàn với XeLaTeX/LuaLaTeX
+% và hỗ trợ đầy đủ tiếng Việt Unicode.
+% ==============================================================================
+
+% Font văn bản chính (Roman / Serif) - Tương thích cả Overleaf và Windows cục bộ
+\IfFontExistsTF{Latin Modern Roman}{
+    \setmainfont{Latin Modern Roman}[Ligatures = TeX]
+}{
+    \setmainfont{Times New Roman}[Ligatures = TeX]
+}
+
+% Font không chân (Sans Serif)
+\IfFontExistsTF{Latin Modern Sans}{
+    \setsansfont{Latin Modern Sans}[Ligatures = TeX]
+}{
+    \setsansfont{Arial}[Ligatures = TeX]
+}
+
+% Font đơn khoảng cách (Monospace) cho mã nguồn và URL
+\IfFontExistsTF{Latin Modern Mono}{
+    \setmonofont{Latin Modern Mono}[Scale = 0.9, Ligatures = TeX]
+}{
+    \setmonofont{Consolas}[Scale = 0.9]
+}

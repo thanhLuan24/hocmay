@@ -1,0 +1,118 @@
+% ==============================================================================
+% CHƯƠNG 2: CƠ SỞ LÝ THUYẾT VÀ CÔNG NGHỆ
+% ==============================================================================
+
+\chapter{CƠ SỞ LÝ THUYẾT VÀ CÔNG NGHỆ}
+\label{chap:cossolythuyet}
+
+\section{Phát biểu bài toán phân loại chuỗi video ngôn ngữ ký hiệu}
+\label{sec:kientruc_ai}
+
+Khác với bài toán phân loại ảnh tĩnh thông thường, nhận diện ngôn ngữ ký hiệu rời rạc là bài toán phân loại chuỗi dữ liệu không gian -- thời gian (spatiotemporal sequence classification) \cite{koller2020sign}. Cho một đoạn video đầu vào gồm $N$ khung hình màu liên tiếp $\mathcal{V} = \{\mat{I}_1, \mat{I}_2, \dots, \mat{I}_N\}$ với mỗi khung hình $\mat{I}_t \in \R^{H \times W \times 3}$, mục tiêu của mô hình học sâu là xây dựng ánh xạ tham số hóa $f_{\vect{\Theta}}$ để dự đoán phân phối xác suất hậu nghiệm trên $K = 100$ lớp từ vựng ký hiệu:
+\begin{equation}
+    \hat{\vect{y}} = f_{\vect{\Theta}}(\mathcal{V}) \in \Delta^{K-1}, \quad \text{với } \sum_{k=1}^{K} \hat{y}_k = 1 \text{ và } \hat{y}_k \ge 0
+    \label{eq:vsl_mapping}
+\end{equation}
+trong đó $\vect{\Theta}$ biểu thị tập tham số khả học của mạng nơ-ron và nhãn dự đoán cuối cùng được xác định theo nguyên lý cực đại xác suất hậu nghiệm $\hat{c} = \argmax_{k \in \{1,\dots,K\}} \hat{y}_k$ \cite{goodfellow2016deeplearning}.
+
+Để giải quyết bài toán trong \cref{eq:vsl_mapping} một cách hiệu quả cả về độ chính xác lẫn khả năng kháng nhiễu môi trường, hệ thống cần đồng thời trích xuất hai nguồn thông tin bổ trợ: (i) đặc trưng thị giác hai chiều trên từng khung hình thông qua mạng tích chập sâu, và (ii) cấu trúc hình học -- động học của khung xương bàn tay và cơ thể theo thời gian.
+
+\section{Mạng tích chập phần dư ResNet trong trích xuất đặc trưng không gian}
+\label{sec:resnet_theory}
+
+Khi tăng chiều sâu của mạng nơ-ron tích chập truyền thống, quá trình huấn luyện thường gặp hiện tượng suy biến (degradation) và triệt tiêu đạo hàm (vanishing gradient). He và cộng sự \cite{he2016deep} đã khắc phục triệt để hạn chế này bằng kiến trúc mạng phần dư (Residual Network -- ResNet). Thay vì ép một chồng tầng tích chập xấp xỉ trực tiếp ánh xạ mục tiêu $\mathcal{H}(\vect{z})$, khối phần dư học hàm sai lệch $\mathcal{F}(\vect{z}; \mat{W}) = \mathcal{H}(\vect{z}) - \vect{z}$ thông qua kết nối tắt đồng nhất (identity shortcut connection):
+\begin{equation}
+    \vect{z}_{l+1} = \sigma\Big(\mathcal{F}(\vect{z}_l; \{\mat{W}_{l,i}\}) + \mat{W}_s \vect{z}_l\Big)
+    \label{eq:resnet_block}
+\end{equation}
+trong đó $\vect{z}_l$ và $\vect{z}_{l+1}$ trong \cref{eq:resnet_block} lần lượt là ten-xơ đặc trưng đầu vào và đầu ra của khối thứ $l$, $\sigma(\cdot)$ là hàm kích hoạt phi tuyến ReLU, và $\mat{W}_s$ là phép chiếu tuyến tính $1 \times 1$ (chỉ sử dụng khi cần khớp số kênh hoặc giảm độ phân giải không gian; ngược lại $\mat{W}_s = \mat{I}$).
+
+Trong đề tài này, mạng xương sống \textbf{ResNet-18} tiền huấn luyện trên tập ImageNet \cite{deng2009imagenet} được sử dụng làm bộ trích xuất đặc trưng khung hình. Với mỗi khung hình đầu vào kích thước $224 \times 224 \times 3$, sau khi đi qua tầng tích chập $7 \times 7$ ban đầu và 4 tầng khối phần dư liên tiếp, bản đồ đặc trưng có kích thước $512 \times 7 \times 7$. Phép gộp trung bình toàn cục thích ứng (Adaptive Global Average Pooling) tiếp theo nén bản đồ này thành một véc-tơ đặc trưng không gian gọn nhẹ $\vect{u}_t \in \R^{512}$ cho từng thời điểm $t \in \{1, \dots, T\}$.
+
+\section{Mô hình hóa chuỗi thời gian với BiLSTM và cơ chế Temporal Attention}
+\label{sec:bilstm_attention}
+
+\subsection{Mạng LSTM và mở rộng hai chiều BiLSTM}
+Để mô hình hóa sự phụ thuộc theo thời gian trên chuỗi đặc trưng $(\vect{u}_1, \vect{u}_2, \dots, \vect{u}_T)$, mạng Bộ nhớ ngắn -- dài hạn (Long Short-Term Memory -- LSTM) do Hochreiter và Schmidhuber đề xuất \cite{hochreiter1997lstm} sử dụng ô nhớ trạng thái $\vect{c}_t$ được kiểm soát bởi ba cổng điều tiết (cổng đầu vào $\vect{i}_t$, cổng quên $\vect{f}_t$ và cổng đầu ra $\vect{o}_t$):
+\begin{equation}
+    \begin{aligned}
+        \vect{i}_t &= \sigma_g(\mat{W}_i \vect{u}_t + \mat{U}_i \vect{h}_{t-1} + \vect{b}_i), \quad
+        \vect{f}_t = \sigma_g(\mat{W}_f \vect{u}_t + \mat{U}_f \vect{h}_{t-1} + \vect{b}_f), \\
+        \tilde{\vect{c}}_t &= \tanh(\mat{W}_c \vect{u}_t + \mat{U}_c \vect{h}_{t-1} + \vect{b}_c), \quad
+        \vect{c}_t = \vect{f}_t \odot \vect{c}_{t-1} + \vect{i}_t \odot \tilde{\vect{c}}_t, \\
+        \vect{o}_t &= \sigma_g(\mat{W}_o \vect{u}_t + \mat{U}_o \vect{h}_{t-1} + \vect{b}_o), \quad
+        \vect{h}_t = \vect{o}_t \odot \tanh(\vect{c}_t)
+    \end{aligned}
+    \label{eq:lstm_gates}
+\end{equation}
+trong đó theo hệ thức của \cref{eq:lstm_gates}, $\sigma_g(\cdot)$ là hàm sigmoid và $\odot$ là phép nhân từng phần tử Hadamard.
+
+Tuy nhiên, trong bài toán ngôn ngữ ký hiệu, ý nghĩa của một cử chỉ phụ thuộc chặt chẽ vào cả chiều chuyển động đi lên lẫn chiều thu tay về (ví dụ phân biệt cặp động tác đối xứng như \textit{Mời vào} -- \textit{Cho}, hoặc \textit{Thức dậy} -- \textit{Bế mạc}). Do đó, kiến trúc LSTM hai chiều (Bidirectional LSTM -- BiLSTM) \cite{schuster1997birnn} với 2 tầng xếp chồng được áp dụng để trích xuất đồng thời trạng thái ẩn chiều thuận $\overrightarrow{\vect{h}}_t \in \R^{d}$ và chiều nghịch $\overleftarrow{\vect{h}}_t \in \R^{d}$:
+\begin{equation}
+    \vect{h}_t = \big[\overrightarrow{\vect{h}}_t \;;\; \overleftarrow{\vect{h}}_t\big] \in \R^{2d}, \quad \forall t \in \{1, 2, \dots, T\}
+    \label{eq:bilstm}
+\end{equation}
+Việc ghép nối hai chiều trong \cref{eq:bilstm} cùng cấu trúc 2 tầng BiLSTM không chỉ tăng khả năng biểu diễn phi tuyến mà còn cho phép kích hoạt cơ chế điều chuẩn Recurrent Dropout giữa tầng thứ nhất và tầng thứ hai (vốn bị vô hiệu hóa hoàn toàn trong mô hình cơ sở chỉ có 1 tầng LSTM).
+
+\subsection{Cơ chế gộp chú ý theo thời gian (Temporal Attention \& Max Pooling)}
+Một nhược điểm nghiêm trọng của kiến trúc CRNN cơ sở là chỉ lấy duy nhất trạng thái ẩn cuối cùng $\vect{h}_T$ đưa vào tầng phân loại. Trong thực tế sử dụng webcam, ở thời điểm $t = T$, người dùng có thể đã hạ tay về tư thế nghỉ hoặc vẫn đang giữ tay trên cao khiến $\vect{h}_T$ biến động mạnh. Lấy cảm hứng từ cơ chế chú ý mềm (soft attention) của Bahdanau và cộng sự \cite{bahdanau2015attention} cũng như kiến trúc chú ý hiện đại \cite{vaswani2017attention}, đề tài thiết kế tầng \textbf{Temporal Attention Pooling} tự động đánh trọng số mức độ quan trọng $\alpha_t$ cho từng khung hình:
+\begin{equation}
+    e_t = \vect{v}_a^\top \tanh(\mat{W}_a \vect{h}_t + \vect{b}_a), \quad
+    \alpha_t = \frac{\exp(e_t)}{\sum_{\tau=1}^{T} \exp(e_\tau)}, \quad
+    \vect{c}_{\text{attn}} = \sum_{t=1}^{T} \alpha_t \vect{h}_t
+    \label{eq:temporal_attn}
+\end{equation}
+Để vừa nắm bắt ngữ cảnh tổng hợp có trọng số $\vect{c}_{\text{attn}}$ từ \cref{eq:temporal_attn}, vừa giữ lại các đỉnh kích hoạt đặc trưng cục bộ mạnh nhất trên toàn đoạn cử chỉ, véc-tơ biểu diễn toàn cục $\vect{g} \in \R^{4d}$ được ghép nối từ cả phép gộp chú ý và phép gộp cực đại theo thời gian như trong \cref{eq:temporal_pool}:
+\begin{equation}
+    \vect{c}_{\text{max}} = \max_{1 \le t \le T} \vect{h}_t, \qquad
+    \vect{g} = \big[\vect{c}_{\text{attn}} \;;\; \vect{c}_{\text{max}}\big] \in \R^{4d}
+    \label{eq:temporal_pool}
+\end{equation}
+
+Sự khác biệt căn bản giữa kiến trúc CRNN cơ sở và cơ chế BiLSTM 2 tầng kết hợp Temporal Attention đề xuất được đối chiếu trực quan trong \cref{fig:bilstm_attention}.
+
+\insertfigure[width=0.96\linewidth]{figures/chapter2/bilstm_attention.png}{So sánh cơ chế trích xuất trạng thái cuối của CRNN cơ sở (a) và kiến trúc BiLSTM 2 tầng kết hợp Temporal Attention \& Max Pooling đề xuất (b)}{fig:bilstm_attention}
+
+\section{Trích xuất và chuẩn hóa đặc trưng khung xương với MediaPipe}
+\label{sec:mediapipe_theory}
+
+Các mô hình học trực tiếp trên không gian điểm ảnh RGB luôn chịu ảnh hưởng nhất định từ màu tường, trang phục, sắc độ ánh sáng và tỷ lệ khung hình camera. Để bổ sung một kênh thông tin \textit{bất biến hoàn toàn với phông nền}, đề tài ứng dụng framework thị giác thời gian thực \textbf{MediaPipe} \cite{lugaresi2019mediapipe,zhang2020mediapipehands} gồm hai mô-đun nhẹ chạy tốc độ cao trên CPU:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{MediaPipe PoseLandmarker:} Dự đoán $33$ điểm mốc giải phẫu cơ thể người trong không gian chuẩn hóa $(x, y, z) \in [0, 1]^2 \times \R$, từ đó đề tài trích lọc 13 khớp thân trên quan trọng nhất đối với ngôn ngữ ký hiệu (mũi, hai mắt, hai tai, khóe miệng, hai vai, hai khuỷu tay và hai cổ tay).
+    \item \textbf{MediaPipe HandLandmarker:} Định vị chính xác $21$ khớp xương bàn tay 3D cho tối đa hai bàn tay đồng thời (từ cổ tay đến 5 đầu ngón tay).
+\end{itemize}
+
+Nhằm triệt tiêu hoàn toàn sự khác biệt về khoảng cách đứng xa/gần cũng như sự co giãn tỷ lệ khung hình giữa màn hình rộng $16:9$ và khung vuông $224 \times 224$, mọi tọa độ phẳng $(x_j, y_j)$ được quy chiếu về gốc tâm hai vai $(c_x, c_y)$ và chuẩn hóa độc lập theo hai trục cơ sở sinh trắc học của chính người thực hiện:
+\begin{equation}
+    \tilde{x}_j = \mathrm{clip}\!\left(\frac{x_j - c_x}{\max(|x_{\text{L\_sh}} - x_{\text{R\_sh}}|, s_{x0})}, -4, 4\right), \quad
+    \tilde{y}_j = \mathrm{clip}\!\left(\frac{y_j - c_y}{\max(|c_y - y_{\text{nose}}|, s_{y0})}, -4, 4\right)
+    \label{eq:landmark_norm}
+\end{equation}
+trong đó $(x_{\text{L\_sh}}, y_{\text{L\_sh}})$ và $(x_{\text{R\_sh}}, y_{\text{R\_sh}})$ là tọa độ vai trái và vai phải, $c_x = \frac{1}{2}(x_{\text{L\_sh}} + x_{\text{R\_sh}})$, $c_y = \frac{1}{2}(y_{\text{L\_sh}} + y_{\text{R\_sh}})$, và $y_{\text{nose}}$ là tung độ đỉnh mũi. Nhờ phép biến đổi bất biến affine từng trục trong \cref{eq:landmark_norm}, một động tác đưa tay chạm tai hoặc chạm miệng sẽ sinh ra cùng một véc-tơ tọa độ chuẩn hóa $(\tilde{x}_j, \tilde{y}_j)$ bất kể người dùng ngồi sát laptop hay đứng cách xa $1{,}5\text{ m}$.
+
+\section{Hàm mất mát làm trơn nhãn và thuật toán tối ưu AdamW}
+\label{sec:hammatmat}
+
+Trong bài toán phân loại 100 lớp ký hiệu với số mẫu mỗi lớp hữu hạn ($\approx 38 - 39$ video/lớp), hàm mất mát Cross-Entropy tiêu chuẩn sử dụng nhãn cứng one-hot dễ khiến mạng nơ-ron đẩy giá trị logit lên quá lớn và dẫn tới hiện tượng quá khớp (overfitting) cũng như dự đoán quá tự tin trên dữ liệu nhiễu ngoài miền. Để khắc phục, đề tài áp dụng kỹ thuật \textbf{Làm trơn nhãn (Label Smoothing)} của Szegedy và cộng sự \cite{szegedy2016rethinking} với hệ số $\varepsilon \in (0, 1)$, thay phân phối mục tiêu cứng bằng phân phối mềm $q_k = (1 - \varepsilon)\mathbb{I}(k = y) + \frac{\varepsilon}{K}$:
+\begin{equation}
+    \mathcal{L}_{\text{LS}}(\vect{y}, \hat{\vect{y}}) = -\sum_{k=1}^{K} \left[(1 - \varepsilon) y_k + \frac{\varepsilon}{K}\right] \log(\hat{y}_k)
+    \label{eq:label_smoothing}
+\end{equation}
+
+Quá trình tối ưu hóa hàm mục tiêu trong \cref{eq:label_smoothing} được thực hiện bằng thuật toán \textbf{AdamW} (Adam with Decoupled Weight Decay) của Loshchilov và Hutter \cite{loshchilov2019adamw}. Khác với suy giảm trọng số $\ell_2$ truyền thống bị biến dạng bởi ước lượng mô-men bậc hai thích ứng, AdamW tách rời bước suy giảm trọng số trực tiếp trên tham số:
+\begin{equation}
+    \vect{\Theta}^{(t+1)} = \vect{\Theta}^{(t)} - \eta_t \left(\frac{\hat{\vect{m}}_t}{\sqrt{\hat{\vect{v}}_t} + \epsilon} + \lambda \vect{\Theta}^{(t)}\right)
+    \label{eq:adamw}
+\end{equation}
+trong đó theo quy tắc cập nhật \cref{eq:adamw}, $\hat{\vect{m}}_t, \hat{\vect{v}}_t$ là ước lượng hiệu chỉnh độ lệch của mô-men gradient bậc nhất và bậc hai, $\lambda$ là hệ số suy giảm trọng số và tốc độ học $\eta_t$ được điều chỉnh mượt mà theo lịch trình hàm cô-sin (\texttt{CosineAnnealingLR}).
+
+\section{Hệ sinh thái công nghệ và thư viện phát triển}
+\label{sec:congnghe}
+
+Hệ thống phần mềm của đề tài được xây dựng đồng bộ trên nền tảng ngôn ngữ lập trình Python với các thư viện mã nguồn mở hiệu năng cao:
+\begin{itemize}[leftmargin=1.5cm]
+    \item \textbf{PyTorch \& Torchvision (CUDA 13.0):} Framework học sâu trung tâm hỗ trợ xây dựng kiến trúc \texttt{ImprovedRGBNet}, \texttt{LandmarkBiLSTM} và tăng tốc huấn luyện bằng tính toán độ chính xác hỗn hợp tự động (AMP) trên nhân Tensor Cores của GPU NVIDIA \cite{paszke2019pytorch}.
+    \item \textbf{MediaPipe Tasks Vision (v1.5.0):} Cung cấp bộ suy luận LiteRT XNNPACK tối ưu hóa cho \texttt{PoseLandmarker} và \texttt{HandLandmarker} chạy thời gian thực \cite{lugaresi2019mediapipe}.
+    \item \textbf{OpenCV (v5.1.0) \& Pillow (v13.0):} Đảm nhiệm giải mã luồng video/camera, xử lý hình thái học, lọc nhiễu trung vị và kết xuất giao diện đồ họa hỗ trợ trọn vẹn phông chữ tiếng Việt Unicode.
+    \item \textbf{Scikit-learn \& NumPy:} Phục vụ tính toán véctơ hóa ma trận đặc trưng 573 chiều và đánh giá nghiêm ngặt các độ đo phân loại đa lớp (Accuracy, Macro Precision, Macro Recall, Macro F1-score).
+\end{itemize}
